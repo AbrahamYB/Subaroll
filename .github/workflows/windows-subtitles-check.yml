@@ -1,0 +1,73 @@
+name: Check Windows subtitle generation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src-tauri/**'
+      - 'scripts/prepare-subtitle-engine.py'
+      - '.github/workflows/windows-subtitles-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows-subtitles:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          targets: x86_64-pc-windows-msvc
+      - run: npm ci
+      - run: npm run prepare:ffmpeg:win
+      - run: python scripts/prepare-subtitle-engine.py
+      - run: npm test
+      - name: Transcribe real speech with the Windows engine
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $speech = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $wav = Join-Path $env:RUNNER_TEMP 'subaroll-speech.wav'
+          $speech.SetOutputToWaveFile($wav)
+          $speech.Speak('The quick brown fox jumps over the lazy dog. This is a subtitle generation test.')
+          $speech.Dispose()
+          $audio = Join-Path $env:RUNNER_TEMP 'subaroll-audio.wav'
+          & src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe -v error -y -i $wav -ac 1 -ar 16000 -c:a pcm_s16le $audio
+          if ($LASTEXITCODE -ne 0) { throw 'Preparing audio failed.' }
+          $env:PARAKEET_DEVICE = 'cpu'
+          $json = & src-tauri/binaries/subaroll-asr-x86_64-pc-windows-msvc.exe transcribe --model src-tauri/binaries/parakeet-redux.gguf --input $audio --threads 2 --timestamps --json --vad
+          if ($LASTEXITCODE -ne 0) { throw 'Subtitle engine failed.' }
+          $result = $json | ConvertFrom-Json
+          if (-not $result.words -or $result.words.Count -lt 3) { throw 'Subtitle engine produced no usable word timestamps.' }
+      - name: Build installers without publishing
+        shell: pwsh
+        run: |
+          '{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content -Encoding utf8NoBOM src-tauri/tauri.windows-check.json
+          node scripts/run-tauri.js build --target x86_64-pc-windows-msvc --bundles nsis,msi --config src-tauri/tauri.release.windows.json --config src-tauri/tauri.windows-check.json
+          if ($LASTEXITCODE -ne 0) { throw 'Windows installer build failed.' }
+      - name: Verify both installers contain the model and engine
+        shell: pwsh
+        run: |
+          $bundle = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle'
+          $setup = Get-ChildItem "$bundle/nsis" -Filter '*-setup.exe' | Select-Object -First 1
+          $msi = Get-ChildItem "$bundle/msi" -Filter '*.msi' | Select-Object -First 1
+          if (-not $setup -or -not $msi) { throw 'Expected both Windows installers.' }
+          $nsisPath = Join-Path $env:RUNNER_TEMP 'nsis-payload'
+          $msiPath = Join-Path $env:RUNNER_TEMP 'msi-payload'
+          & 7z x $setup.FullName "-o$nsisPath" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to extract setup EXE.' }
+          $process = Start-Process msiexec.exe -ArgumentList "/a `"$($msi.FullName)`" /qn TARGETDIR=`"$msiPath`"" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Failed to extract MSI.' }
+          foreach ($payload in @($nsisPath, $msiPath)) {
+            $app = Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'Subaroll.exe' | Select-Object -First 1
+            $model = Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'parakeet-redux.gguf' | Select-Object -First 1
+            $engine = Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'subaroll-asr.exe' | Select-Object -First 1
+            if (-not $app -or -not $model -or -not $engine) { throw "App, model, or engine missing from $payload." }
+            if ($engine.FullName -ne (Join-Path $app.DirectoryName 'subaroll-asr.exe') -or $model.FullName -ne (Join-Path $app.DirectoryName 'models/parakeet-redux.gguf')) { throw "Model or engine is not in the expected runtime location in $payload." }
+            if ((Get-FileHash -Algorithm SHA256 $model.FullName).Hash -ne '574614B9A4D9F72AB202877A7AD6A1F4BF819DD1D27B9D42DFE8CD429FCEBDD5') { throw 'Packaged model failed verification.' }
+          }
