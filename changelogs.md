@@ -5,7 +5,7 @@ Release history for Subaroll. Public releases use the `major.minor` format (`v1.
 ## Unreleased
 
 - Bundled FFmpeg and FFprobe on macOS and removed the Windows offline WebView2 installer to reduce downloads.
-- Added on-device multilingual subtitle generation using the optional Parakeet Redux model when no subtitle tracks are available.
+- Added on-device multilingual subtitle generation using the bundled Parakeet Redux model, including when existing subtitle tracks are available.
 
 ## v1.3
 

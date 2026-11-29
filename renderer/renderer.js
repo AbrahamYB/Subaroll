@@ -22,7 +22,10 @@ function resizeLanguagePicker() {
     + parseFloat(styles.borderLeftWidth) + parseFloat(styles.borderRightWidth)
     + (parseFloat(styles.columnGap) || 0) + arrow.offsetWidth
     + (parseFloat(getComputedStyle(arrow).marginRight) || 0);
-  const maxWidth = Math.max(0, picker.parentElement.clientWidth - 110);
+  const generate = $('generateSubtitleContainer');
+  const generateWidth = generate.classList.contains('is-visible')
+    ? (parseFloat(generate.style.getPropertyValue('--generate-picker-width')) || 0) + 7 : 0;
+  const maxWidth = Math.max(0, picker.parentElement.clientWidth - 110 - generateWidth);
   picker.style.setProperty('--language-picker-width', `${Math.min(maxWidth, Math.ceil(textWidth + extra + 2))}px`);
 }
 function resizeGeneratePicker() {
@@ -357,10 +360,11 @@ function fitWindowToContent() { declutterCaptions(); }
 
 function refreshReady() {
   const generate = $('generateSubtitleButton');
-  const showGenerate = state.mode === 'subtitles' && state.subtitleDiscoveryDone && !!state.metadata?.audioStreams?.length && state.subtitleTracks.length === 0 && !state.subtitlePath;
+  const showGenerate = state.mode === 'subtitles' && !!state.videoPath && !!state.metadata?.audioStreams?.length;
   const generatePicker = $('generateSubtitleContainer');
   if (showGenerate) resizeGeneratePicker();
   generatePicker.classList.toggle('is-visible', showGenerate);
+  if ($('languagePickerDemo').classList.contains('is-visible')) resizeLanguagePicker();
   generatePicker.inert = !showGenerate;
   generatePicker.setAttribute('aria-hidden', String(!showGenerate));
   generate.disabled = state.exporting;
@@ -548,7 +552,7 @@ async function chooseSubtitleTrack(index, videoPath) {
   try {
     const path = track.path || await api.extractSubtitle(videoPath, track.streamIndex);
     if (request !== state.subtitleTrackRequest || state.videoPath !== videoPath) return;
-    await setSubtitle(path, true, track.label);
+    await setSubtitle(path, true, track.path ? basename(track.path) : track.label);
     if (request !== state.subtitleTrackRequest || state.videoPath !== videoPath) return;
     state.activeSubtitleTrack = index;
     $('languagePickerDemoValue').textContent = track.displayLanguage || 'Unknown';
@@ -967,8 +971,12 @@ $('generateSubtitleButton').addEventListener('click', () => {
   const select = $('generateAudio');
   select.replaceChildren();
   state.metadata.audioStreams.forEach((stream, index) => {
-    const label = subtitleLanguages.recognized(stream.language) || (stream.language && stream.language !== 'und' ? stream.language : 'Unknown language');
-    select.add(new Option(`Track ${index + 1} · ${label}${stream.channels ? ` · ${stream.channels} ${stream.channels === 1 ? 'channel' : 'channels'}` : ''}`, String(index)));
+    const label = subtitleLanguages.recognized(stream.language) || (stream.language && stream.language !== 'und' ? stream.language : '');
+    const title = (stream.title || '').trim();
+    const parts = [`Track ${index + 1}`];
+    if (title) parts.push(title);
+    if (label && label.toLocaleLowerCase() !== title.toLocaleLowerCase()) parts.push(label);
+    select.add(new Option(parts.join(' · '), String(index)));
   });
   $('generateDialog').showModal();
 });

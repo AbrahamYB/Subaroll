@@ -140,6 +140,7 @@ struct Tools {
 pub struct AudioStream {
     codec: String,
     language: String,
+    title: String,
     channels: u64,
     bit_rate: u64,
     profile: String,
@@ -917,6 +918,7 @@ fn probe_media(ffprobe: &str, path: &str) -> Result<MediaMetadata, String> {
         .map(|x| AudioStream {
             codec: s(&x["codec_name"]),
             language: s(&x["tags"]["language"]),
+            title: { let title = s(&x["tags"]["title"]); if title.is_empty() { s(&x["tags"]["TITLE"]) } else { title } },
             channels: n(&x["channels"]) as u64,
             bit_rate: n(&x["bit_rate"]) as u64,
             profile: s(&x["profile"]),

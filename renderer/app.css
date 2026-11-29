@@ -521,9 +521,15 @@ button:focus-visible, select:focus-visible, #seek:focus-visible, .val-edit input
 }
 
 .input-files .generate-subtitles { width: 100%; white-space: nowrap; }
-.generate-dialog { width: min(390px, calc(100vw - 48px)); padding: 20px; border: 1px solid var(--rule); border-radius: 16px; background: var(--bg); color: var(--text); }
+.generate-dialog { width: min(390px, calc(100vw - 48px)); padding: 16px; border: 1px solid var(--rule); border-radius: 16px; background: var(--bg); color: var(--text); }
 .generate-dialog::backdrop { background: rgba(0,0,0,.55); }
-.generate-dialog h2 { margin: 0 0 12px; }
+.generate-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 12px; }
+.generate-dialog h2 { margin: 0; }
+.generate-heading span { color: var(--muted); font-size: 11px; }
 .generate-dialog p { color: var(--pale); line-height: 1.4; }
 .generate-dialog select { display: block; width: 100%; margin: 8px 0; padding: 8px; background: var(--well); color: var(--text); border: 1px solid var(--rule); border-radius: 8px; }
-.generate-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.generate-dialog .generate-hint { margin: 4px 0 0; font-size: 11px; }
+.generate-languages { margin-top: 6px; color: var(--pale); font-size: 11px; }
+.generate-languages summary { cursor: pointer; width: fit-content; }
+.generate-languages p { margin: 6px 0 0; line-height: 1.4; }
+.generate-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }

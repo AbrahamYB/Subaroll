@@ -44,7 +44,7 @@
             <div class="subtitle-input-group subtitle-only">
             <label id="subtitleLabel" class="sr-only subtitle-only" for="subtitlePicker">Subtitles</label>
             <button id="subtitlePicker" class="file-picker subtitle-only" type="button" aria-labelledby="subtitleLabel subtitleName"><span id="subtitleName">Choose subtitles…</span><b>Browse</b></button>
-            <div id="generateSubtitleContainer" class="generate-picker" inert aria-hidden="true"><button id="generateSubtitleButton" class="file-picker generate-subtitles" type="button"><span>Generate…</span></button></div>
+            <div id="generateSubtitleContainer" class="generate-picker" inert aria-hidden="true"><button id="generateSubtitleButton" class="file-picker generate-subtitles" type="button"><span>Generate</span></button></div>
             <div id="languagePickerDemo" class="language-picker-demo subtitle-only" inert aria-hidden="true">
               <div class="file-picker language-picker-control">
                 <span id="languagePickerDemoValue"></span><i class="language-picker-arrow" aria-hidden="true"></i>
@@ -133,11 +133,15 @@
   </main>
   <dialog id="generateDialog" class="generate-dialog" aria-labelledby="generateTitle">
     <form method="dialog">
-      <h2 id="generateTitle">Generate subtitles</h2>
-      <p>Transcribe speech locally with Parakeet Redux. The model downloads once (213 MB).</p>
+      <div class="generate-heading"><h2 id="generateTitle">Generate subtitles</h2><span>Parakeet Redux</span></div>
       <label for="generateAudio">Audio track</label>
       <select id="generateAudio"></select>
-      <p>Speech is transcribed in its original language. Review the result for mistakes.</p>
+      <p class="generate-hint">Language follows the selected audio track.</p>
+      <details class="generate-languages">
+        <summary>Supported languages</summary>
+        <p>Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian.</p>
+        <p>Japanese is not supported. Subaroll transcribes speech; it does not translate it.</p>
+      </details>
       <div class="generate-actions"><button value="cancel" class="secondary">Cancel</button><button value="generate" class="primary">Continue</button></div>
     </form>
   </dialog>
