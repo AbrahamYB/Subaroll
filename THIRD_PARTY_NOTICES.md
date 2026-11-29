@@ -36,7 +36,7 @@ Font License 1.1. The font files and license texts are bundled in
 
 ## Automatic subtitle generation
 
-The optional model is [Parakeet Redux](https://huggingface.co/moondream/parakeet-redux),
+The bundled model is [Parakeet Redux](https://huggingface.co/moondream/parakeet-redux),
 derived by Moondream from NVIDIA Parakeet TDT v3. The model is distributed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The bundled
 [parakeet.cpp](https://github.com/mudler/parakeet.cpp) runtime is MIT licensed;

@@ -10,9 +10,10 @@
         "type": "downloadBootstrapper"
       }
     },
-    "resources": [
-      "../THIRD_PARTY_NOTICES.md",
-      "binaries/PARAKEET-LICENSE.txt"
-    ]
+    "resources": {
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "binaries/PARAKEET-LICENSE.txt": "PARAKEET-LICENSE.txt",
+      "binaries/parakeet-redux.gguf": "models/parakeet-redux.gguf"
+    }
   }
 }

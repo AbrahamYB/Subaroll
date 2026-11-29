@@ -2992,8 +2992,6 @@ pub fn reveal_output(output_path: String) -> Result<(), String> {
 
 const REDUX_SHA256: &str = "574614b9a4d9f72ab202877a7ad6a1f4bf819dd1d27b9d42dfe8cd429fcebdd5";
 const REDUX_SIZE: u64 = 213_319_296;
-const REDUX_URL: &str = "https://huggingface.co/mudler/parakeet-cpp-gguf/resolve/68f808a5903a0bf12657bca3a2a669d573abfb58/redux-packed.gguf";
-
 #[tauri::command]
 pub fn choose_generated_subtitle(video_path: String) -> String {
     let path = Path::new(&video_path);
@@ -3054,21 +3052,6 @@ fn verify_redux(path: &Path, active: &Mutex<ExportJob>) -> Result<bool, String> 
     Ok(format!("{:x}", hash.finalize()) == REDUX_SHA256)
 }
 
-fn redux_model(cache: &Path, active: &Mutex<ExportJob>) -> Result<PathBuf, String> {
-    fs::create_dir_all(cache).map_err(|e| format!("Cannot create subtitle model folder: {e}"))?;
-    let target = cache.join("parakeet-redux-574614b9.gguf");
-    if verify_redux(&target, active)? { return Ok(target); }
-    let partial = tempfile::Builder::new().prefix("redux-download-").tempfile_in(cache).map_err(|e| e.to_string())?;
-    let path = partial.path().to_string_lossy().into_owned();
-    let curl = if cfg!(windows) { "curl.exe" } else { "/usr/bin/curl" };
-    let args = ["--fail", "--location", "--silent", "--show-error", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", "213319296", "--connect-timeout", "30", "--output", &path, REDUX_URL].map(str::to_owned);
-    generation_command(curl, &args, active, 1024)?;
-    if !verify_redux(partial.path(), active)? { return Err("The downloaded subtitle model failed its integrity check.".into()); }
-    if target.exists() { fs::remove_file(&target).map_err(|e| e.to_string())?; }
-    partial.persist(&target).map_err(|e| format!("Could not save the subtitle model: {e}"))?;
-    Ok(target)
-}
-
 fn srt_clock(seconds: f64) -> String {
     let millis = (seconds.max(0.0) * 1000.0).round() as u64;
     format!("{:02}:{:02}:{:02},{:03}", millis / 3_600_000, (millis / 60_000) % 60, (millis / 1000) % 60, millis % 1000)
@@ -3106,7 +3089,7 @@ pub async fn generate_subtitles(window: WebviewWindow, state: State<'_, AppState
     let guard = reserve_job(&state)?;
     let tools = tools_for(&state)?;
     let active = state.export.clone();
-    let cache = window.app_handle().path().app_cache_dir().map_err(|e| e.to_string())?.join("models");
+    let model = window.app_handle().path().resource_dir().map_err(|e| e.to_string())?.join("models").join("parakeet-redux.gguf");
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let engine = exe.parent().ok_or("Cannot locate subtitle engine")?.join(if cfg!(windows) { "subaroll-asr.exe" } else { "subaroll-asr" });
     tauri::async_runtime::spawn_blocking(move || {
@@ -3117,7 +3100,7 @@ pub async fn generate_subtitles(window: WebviewWindow, state: State<'_, AppState
         if audio_index >= metadata.audio_streams.len() { return Err("The selected audio track is unavailable.".into()); }
         if !metadata.duration.is_finite() || metadata.duration <= 0.0 { return Err("Could not determine the video duration.".into()); }
         let _ = window.emit("generation-phase", "Checking subtitle model…");
-        let model = redux_model(&cache, &active)?;
+        if !verify_redux(&model, &active)? { return Err("The bundled subtitle model is missing or damaged. Reinstall Subaroll.".into()); }
         let staging = StagedOutput::new(&output_path, &video_path)?;
         let scratch = tempfile::Builder::new().prefix("subaroll-asr-").tempdir().map_err(|e| e.to_string())?;
         let mut words: Vec<SubtitleWord> = Vec::new();

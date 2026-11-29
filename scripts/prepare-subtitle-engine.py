@@ -7,10 +7,44 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
 DEST = ROOT / 'src-tauri' / 'binaries'
 COMMIT = '01abde80dd018570f7590bf59fcb46a495e8c0c2'
+MODEL_SHA = '574614b9a4d9f72ab202877a7ad6a1f4bf819dd1d27b9d42dfe8cd429fcebdd5'
+MODEL_URL = 'https://huggingface.co/mudler/parakeet-cpp-gguf/resolve/68f808a5903a0bf12657bca3a2a669d573abfb58/redux-packed.gguf'
+
+def prepare_model():
+    dest = DEST / 'parakeet-redux.gguf'
+    def valid(path):
+        if not path.is_file() or path.stat().st_size != 213319296:
+            return False
+        digest = hashlib.sha256()
+        with path.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(chunk)
+        return digest.hexdigest() == MODEL_SHA
+    if valid(dest):
+        dest.chmod(0o644)
+        print('Using the verified bundled subtitle model.')
+        return
+    cached = Path.home() / 'Library/Caches/local.subtitleburner.app/models/parakeet-redux-574614b9.gguf'
+    with tempfile.NamedTemporaryFile(dir=DEST, prefix='model-', delete=False) as temp:
+        partial = Path(temp.name)
+    try:
+        if valid(cached):
+            shutil.copyfile(cached, partial)
+        else:
+            with urllib.request.urlopen(MODEL_URL, timeout=120) as response, partial.open('wb') as output:
+                shutil.copyfileobj(response, output, 1024 * 1024)
+        if not valid(partial):
+            raise SystemExit('Subtitle model failed its size or SHA-256 check.')
+        partial.chmod(0o644)
+        os.replace(partial, dest)
+    finally:
+        partial.unlink(missing_ok=True)
+    print('Prepared the verified subtitle model.')
 
 
 
@@ -20,6 +54,7 @@ def run(args, **kwargs):
 
 def main():
     DEST.mkdir(parents=True, exist_ok=True)
+    prepare_model()
     if sys.platform == 'darwin':
         if os.uname().machine != 'arm64': raise SystemExit('Apple silicon is required.')
         out = DEST / 'subaroll-asr-aarch64-apple-darwin'
