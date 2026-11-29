@@ -819,7 +819,6 @@ function queueEstimate() {
       estimatePending = false;
       refreshAutoLabels(plan.usesCpu);
       const notices = [];
-      if (plan.bitrateCapped) notices.push('A larger target won’t increase the bitrate for this source.');
       if (plan.usesCpu && encoder !== 'software') notices.push('This target uses CPU encoding.');
       showEstimateStatus(notices.join(' '), false, notices.length > 0);
     } catch (error) {
