@@ -22,6 +22,8 @@
         <div class="preview-slot">
           <div id="previewStage" class="preview-stage">
             <img id="previewFrame" class="preview-frame" alt="Video preview frame">
+            <video id="previewVideo" playsinline preload="metadata" hidden></video>
+            <button id="playPreview" type="button" aria-label="Play video" hidden>▶</button>
             <div id="emptyPreview" class="empty-preview">
               <span>Video preview</span>
               <button id="emptyVideoPicker" type="button">Open a video…</button>
@@ -82,9 +84,9 @@
               <input id="targetRange" type="range" min="1" max="750" value="25" step="1">
             </div>
             <div id="estimate" class="estimate">
-              <div><span>Resolution</span><b id="estRes">—</b></div>
-              <div><span>Source FPS</span><b id="estFps">—</b></div>
-              <div><span>Estimated bitrate</span><b id="estRate">—</b></div>
+              <div><span>Resolution</span><b id="estRes">-</b></div>
+              <div><span>Source FPS</span><b id="estFps">-</b></div>
+              <div><span>Estimated bitrate</span><b id="estRate">-</b></div>
             </div>
             <small id="estNote" class="hint" aria-live="polite"></small>
           </section>
@@ -101,7 +103,7 @@
               </select>
             </div>
             <div class="slider export-quality subtitle-only" data-marks="90:Recommended">
-              <div class="hd"><label for="quality">Quality</label><output id="qualityValue" for="quality">—</output></div>
+              <div class="hd"><label for="quality">Quality</label><output id="qualityValue" for="quality">-</output></div>
               <input id="quality" aria-describedby="qualityHint" type="range" min="60" max="100" value="90" step="1">
               <p id="qualityHint" class="sr-only"></p>
             </div>

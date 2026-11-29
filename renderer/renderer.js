@@ -3,7 +3,7 @@ document.documentElement.classList.toggle('platform-windows', /Windows/.test(nav
 const state = {
   videoPath: '', subtitlePath: '', outputPath: '', metadata: null,
   mode: 'subtitles', exporting: false, generating: false, subtitleDiscoveryDone: false, previewTimer: null, previewRequest: 0, previewBusy: false, previewPending: null, previewDirty: false, previewFrameUrl: null, videoEncoder: '', platform: '', availableVideoEncoders: [], availableAv1Encoders: [], subtitleTiming: null, subtitleWarning: '',
-  availableUpdate: null, updateBusy: false, autoVideoEncoder10bit: '',
+  availableUpdate: null, updateBusy: false, autoVideoEncoder10bit: '', completedButton: null,
   appleBurnAvailable: false, toolsReady: false, preferredEncoder: 'auto', preferredCodec: 'auto', subtitleTracks: [], subtitleTrackRequest: 0, subtitleTrackBusy: false, activeSubtitleTrack: null,
 };
 
@@ -56,6 +56,7 @@ const elements = {
   quality: $('quality'), qualityValue: $('qualityValue'), qualityHint: $('qualityHint'),
   windowsEncoder: $('windowsEncoder'),
   previewStage: $('previewStage'), previewFrame: $('previewFrame'), previewSpinner: $('previewSpinner'),
+  previewVideo: $('previewVideo'), playPreview: $('playPreview'),
   exportButton: $('exportButton'), testButton: $('testButton'), cancelButton: $('cancelButton'), progressWrap: $('progressWrap'),
   progressValue: $('progressValue'), progressBar: $('progressBar'), status: $('status'),
   subtitleMode: $('subtitleMode'), compressMode: $('compressMode'),
@@ -207,7 +208,7 @@ let qualityProfileRequest = 0;
 let qualityProfileTimer;
 function refreshQualityDisplay() {
   const index = Math.max(0, Math.min(40, Math.round(Number(elements.quality.value)) - 60));
-  elements.qualityValue.textContent = qualityProfile?.values[index] || '—';
+  elements.qualityValue.textContent = qualityProfile?.values[index] || '-';
   elements.qualityHint.textContent = qualityProfile?.hint || 'Detecting encoder quality settings.';
   elements.qualityValue.title = qualityProfile?.hint || '';
 }
@@ -377,28 +378,56 @@ function refreshReady() {
   elements.subtitleMode.disabled = state.exporting;
   elements.compressMode.disabled = state.exporting;
 }
-function subtitleFilenameToken() {
-  const position = Math.max(0, Math.min(100, Number(elements.position.value))) / 100;
-  const delay = Number(elements.delay.value);
-  const delayToken = `${delay < 0 ? 'm' : ''}${String(Math.round(Math.abs(delay) * 100)).padStart(3, '0')}`;
-  const size = Math.max(0, Number(elements.scale.value)) / 1000;
-  const quality = elements.qualityValue.textContent.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'quality';
-  return `pos${position.toFixed(2)} sub${delayToken} size${size.toFixed(3)} ${quality}`;
-}
 function suggestOutput() {
   if (!state.videoPath) return '';
-  const suffix = state.mode === 'compress'
-    ? `${Math.round(Number(elements.targetSize.value) || 25)}MB compressed`
-    : subtitleFilenameToken();
-  return `${dirname(state.videoPath)}${extless(state.videoPath)} — ${suffix}.mp4`;
+  const base = `${dirname(state.videoPath)}${extless(state.videoPath)}`;
+  return state.mode === 'compress'
+    ? `${base} - ${Math.round(Number(elements.targetSize.value) || 25)}MB.mp4`
+    : `${base} - SB.mp4`;
 }
 function updateAutomaticOutput() { state.outputPath = suggestOutput(); }
+
+
+function animateCompletion(button) {
+  if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+  button.getAnimations().forEach(animation => animation.cancel());
+  button.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(.87)', offset: .42 }, { transform: 'scaleX(1)' }],
+    { duration: 360, easing: 'ease-in-out' });
+}
+function clearCompletion(animate = true) {
+  const button = state.completedButton;
+  if (!button) return;
+  state.completedButton = null;
+  button.classList.remove('is-complete');
+  button.textContent = button === elements.testButton ? '30s test' : state.mode === 'compress' ? 'Compress video' : 'Burn subtitles';
+  if (animate) animateCompletion(button);
+}
+function showCompletion(isTest) {
+  clearCompletion(false);
+  const button = isTest ? elements.testButton : elements.exportButton;
+  state.completedButton = button;
+  button.textContent = 'Completed';
+  button.classList.add('is-complete');
+  animateCompletion(button);
+}
+function stopPlayback() {
+  elements.previewVideo.pause();
+  elements.previewVideo.removeAttribute('src');
+  elements.previewVideo.load();
+  elements.previewVideo.hidden = true;
+  elements.previewStage.classList.remove('is-playing');
+  elements.playPreview.textContent = '▶';
+  elements.playPreview.setAttribute('aria-label', 'Play video');
+  elements.playPreview.hidden = !(state.mode === 'compress' && state.videoPath && state.metadata);
+}
 
 function setMode(mode) {
   if (state.exporting) return;
   const previousMode = state.mode;
+  if (mode !== previousMode) { clearCompletion(false); stopPlayback(); }
   state.mode = mode === 'compress' ? 'compress' : 'subtitles';
   const compressing = state.mode === 'compress';
+  elements.playPreview.hidden = !(compressing && state.videoPath && state.metadata);
   elements.subtitleMode.classList.toggle('active', !compressing);
   elements.compressMode.classList.toggle('active', compressing);
   elements.subtitleMode.setAttribute('aria-pressed', String(!compressing));
@@ -472,6 +501,9 @@ async function checkTools() {
 
 async function setVideo(videoPath) {
   if (!videoPath || state.generating) return;
+  clearCompletion();
+  stopPlayback();
+  elements.playPreview.hidden = true;
   state.subtitleDiscoveryDone = false;
   state.subtitleTrackRequest++;
   state.subtitleTrackBusy = false;
@@ -492,7 +524,7 @@ async function setVideo(videoPath) {
   state.metadata = null;
   scheduleQualityProfile();
   refreshReady();
-  elements.estFps.textContent = '—';
+  elements.estFps.textContent = '-';
   updateEstimate();
   elements.videoName.textContent = basename(videoPath);
   setStatus('Reading video details…');
@@ -500,6 +532,7 @@ async function setVideo(videoPath) {
     const metadata = await api.probe(videoPath);
     if (state.videoPath !== videoPath) return;
     state.metadata = metadata;
+    elements.playPreview.hidden = state.mode !== 'compress';
     const [frames, seconds = 1] = String(metadata.fps ?? '').split('/').map(Number);
     const sourceFps = frames / seconds;
     if (Number.isFinite(sourceFps) && sourceFps > 0) {
@@ -587,7 +620,7 @@ async function loadSubtitleTracks(videoPath) {
   state.subtitleTracks.forEach((track, index) => {
     const language = track.displayLanguage || 'Unknown language';
     const source = track.path ? 'File' : 'Embedded';
-    track.label = [language, source, track.title, track.forced ? 'Forced' : '', track.supported ? '' : 'Image-based — unsupported'].filter(Boolean).join(' · ');
+    track.label = [language, source, track.title, track.forced ? 'Forced' : '', track.supported ? '' : 'Image-based - unsupported'].filter(Boolean).join(' · ');
     const option = new Option(track.label, String(index));
     option.disabled = !track.supported;
     select.add(option);
@@ -646,7 +679,7 @@ async function setSubtitle(subtitlePath, auto = false, displayName = '') {
   if (state.subtitlePath !== subtitlePath) return;
   state.subtitleTiming = timing;
   updateSubtitleWarning();
-  if (!state.subtitleWarning) setStatus(/\.ass$/i.test(subtitlePath) ? 'ASS styling will be preserved; only size and position are adjusted.' : 'Crunchyroll Trebuchet preset will be applied to this plain-text subtitle file.');
+  if (!state.subtitleWarning) setStatus('');
   if (state.mode === 'subtitles') schedulePreview();
   refreshReady();
   fitWindowToContent();
@@ -760,7 +793,51 @@ elements.windowsEncoder.addEventListener('change', () => {
   refreshCodecOptions();
   updateEstimate();
 });
-elements.seek.addEventListener('input', () => { elements.seekCurrent.textContent = formatTime(elements.seek.value); schedulePreview(); });
+elements.seek.addEventListener('input', () => {
+  elements.seekCurrent.textContent = formatTime(elements.seek.value);
+  if (!elements.previewVideo.hidden) elements.previewVideo.currentTime = Number(elements.seek.value);
+  else schedulePreview();
+});
+let playbackSeekActive = false;
+elements.seek.addEventListener('pointerdown', () => { playbackSeekActive = true; });
+window.addEventListener('pointerup', () => { playbackSeekActive = false; });
+window.addEventListener('pointercancel', () => { playbackSeekActive = false; });
+function updatePlaybackControl() {
+  const playing = !elements.previewVideo.hidden && !elements.previewVideo.paused && !elements.previewVideo.ended;
+  elements.previewStage.classList.toggle('is-playing', playing);
+  elements.playPreview.textContent = playing ? '❚❚' : '▶';
+  elements.playPreview.setAttribute('aria-label', playing ? 'Pause video' : 'Play video');
+}
+async function togglePlayback() {
+  if (!state.videoPath || state.mode !== 'compress') return;
+  clearCompletion();
+  const video = elements.previewVideo;
+  if (!video.hidden && !video.paused) { video.pause(); return; }
+  if (video.hidden) {
+    video.src = api.mediaUrl(state.videoPath);
+    video.currentTime = Number(elements.seek.value);
+    video.hidden = false;
+  }
+  try { await video.play(); }
+  catch (_) { stopPlayback(); setStatus('This video cannot be played by the system preview. The still preview remains available.', 'error'); }
+}
+elements.playPreview.addEventListener('click', togglePlayback);
+elements.previewVideo.addEventListener('click', togglePlayback);
+for (const event of ['play', 'pause', 'ended']) elements.previewVideo.addEventListener(event, updatePlaybackControl);
+elements.previewVideo.addEventListener('timeupdate', () => {
+  if (playbackSeekActive) return;
+  elements.seek.value = String(elements.previewVideo.currentTime);
+  elements.seekCurrent.textContent = formatTime(elements.previewVideo.currentTime);
+});
+elements.previewVideo.addEventListener('error', () => {
+  if (!elements.previewVideo.hidden && elements.previewVideo.getAttribute('src')) {
+    stopPlayback();
+    setStatus('This video cannot be played by the system preview. The still preview remains available.', 'error');
+  }
+});
+for (const event of ['input', 'change']) document.addEventListener(event, e => {
+  if (e.target.matches('input, select')) clearCompletion();
+});
 elements.subtitleMode.addEventListener('click', () => setMode('subtitles'));
 elements.compressMode.addEventListener('click', () => setMode('compress'));
 const MAX_TARGET_MB = Number(elements.targetSize.max);
@@ -786,8 +863,8 @@ function updateEstimate() {
   estimateRequest += 1;
   estimatePending = state.mode === 'compress' && Boolean(state.metadata);
   if (!estimatePending) {
-    elements.estRes.textContent = '—';
-    elements.estRate.textContent = '—';
+    elements.estRes.textContent = '-';
+    elements.estRate.textContent = '-';
     showEstimateStatus('Choose a video to see the estimate.');
     return;
   }
@@ -829,8 +906,8 @@ function queueEstimate() {
       if (request !== estimateRequest) return;
       estimatePending = false;
       refreshAutoLabels();
-      elements.estRes.textContent = '—';
-      elements.estRate.textContent = '—';
+      elements.estRes.textContent = '-';
+      elements.estRate.textContent = '-';
       showEstimateStatus(String(error), true);
     } finally {
       estimateBusy = false;
@@ -863,6 +940,9 @@ elements.compressionCodec.addEventListener('change', () => {
 });
 
 function beginExport() {
+  clearCompletion(false);
+  stopPlayback();
+  setStatus('');
   clearTimeout(state.previewTimer);
   state.previewRequest += 1;
   elements.previewSpinner.hidden = true;
@@ -896,27 +976,13 @@ async function startCompression(isTest = false) {
   const targetSizeMB = Number(elements.targetSize.value);
   const codecPreference = elements.compressionCodec.value;
   const { clipStart, clipDuration } = exportSample(isTest);
-  const outputPath = isTest ? `${dirname(state.videoPath)}${extless(state.videoPath)} — 30s compression test.mp4` : state.outputPath;
-  setStatus(clipDuration
-    ? `Compressing a 30-second test from ${formatTime(clipStart)} at the planned bitrate for ${targetSizeMB} MB.`
-    : `Compressing the ${isTest ? 'full-length test' : 'full video'} to fit ${targetSizeMB} MB.`);
-  fitWindowToContent();
+  const outputPath = isTest ? `${dirname(state.videoPath)}${extless(state.videoPath)} - 30S.mp4` : state.outputPath;
   try {
     const result = await api.startCompression({
       videoPath: state.videoPath, outputPath, metadata: state.metadata, targetSizeMb: targetSizeMB, codecPreference, encoderPreference: elements.windowsEncoder.value, clipStart, clipDuration,
     });
-    const actualMB = result.bytes / (targetSizeMB >= 5 ? 1_000_000 : 1_048_576);
-    const codecLabel = /^av1_/.test(result.encoder) ? 'AV1' : 'H.264';
-    const encoderLabel = /nvenc/.test(result.encoder) ? `NVIDIA ${codecLabel} NVENC${result.nvencQp == null ? '' : ` CQP ${result.nvencQp}`}`
-      : /qsv/.test(result.encoder) ? `Intel ${codecLabel} Quick Sync`
-        : /amf/.test(result.encoder) ? `AMD ${codecLabel} AMF`
-          : result.encoder === 'h264_videotoolbox' ? 'Apple VideoToolbox (H.264)'
-            : 'CPU x264 two-pass';
-    const actualRate = result.metadata.bitRate > 0
-      ? ` • ${formatVideoBitrate(result.metadata.bitRate)} video` : '';
-    setStatus(`Finished with ${encoderLabel}: ${actualMB.toFixed(1)} MB • ${result.metadata.width}×${result.metadata.height}${actualRate} — click here to show the file.`, 'success');
-    const output = result.output;
-    elements.status.onclick = () => api.revealOutput(output);
+    setStatus('');
+    showCompletion(isTest);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const cancelled = message === 'Export cancelled.';
@@ -928,37 +994,15 @@ async function startCompression(isTest = false) {
 
 async function startBurn(isTest = false) {
   beginExport();
-  const quality = qualityProfile ? elements.qualityValue.textContent : '';
   const { clipStart, clipDuration } = exportSample(isTest);
-  const outputPath = isTest ? `${dirname(state.videoPath)}${extless(state.videoPath)} — 30s test.mp4` : state.outputPath;
-  const modeLabel = clipDuration ? `30-second test from ${formatTime(clipStart)}` : isTest ? 'full-length test' : 'full video';
-  const awakeNote = state.platform === 'macos' ? ' Your Mac will stay awake while encoding.' : '';
-  const hardwareName = elements.windowsEncoder.value === 'software' ? 'CPU'
-    : state.platform === 'windows' && elements.windowsEncoder.value === 'auto'
-    ? autoEncoderLabel() || 'automatic encoding'
-    : /videotoolbox/i.test(state.videoEncoder) ? 'Apple VideoToolbox' : 'the selected encoding settings';
-  const burnDescription = state.metadata?.isHdr
-    ? `Burning ${modeLabel} in 10-bit HDR with ${hardwareName}${quality ? ` (${quality})` : ''}…`
-    : state.metadata?.bitDepth > 8
-      ? `Burning ${modeLabel} in preserved 10-bit SDR with ${hardwareName}${quality ? ` (${quality})` : ''}…`
-      : `Burning ${modeLabel} with libass and ${hardwareName}${quality ? ` (${quality})` : ''}…`;
-  setStatus(burnDescription + awakeNote);
-  fitWindowToContent();
+  const outputPath = isTest ? `${dirname(state.videoPath)}${extless(state.videoPath)} - 30s test.mp4` : state.outputPath;
   try {
     const result = await api.startExport({
       videoPath: state.videoPath, subtitlePath: state.subtitlePath, outputPath,
       metadata: state.metadata, settings: settings(), clipStart, clipDuration,
     });
-    const encoderLabel = /_nvenc$/.test(result.encoder) ? `NVIDIA ${result.encoder.startsWith('hevc') ? 'HEVC NVENC' : 'H.264 NVENC'}`
-      : /_amf$/.test(result.encoder) ? `AMD ${result.encoder.startsWith('hevc') ? 'HEVC AMF' : 'H.264 AMF'}`
-        : /_qsv$/.test(result.encoder) ? `Intel ${result.encoder.startsWith('hevc') ? 'HEVC Quick Sync' : 'H.264 Quick Sync'}`
-          : result.encoder === 'hevc_videotoolbox' ? `HEVC ${result.tenBit ? `Main10${result.hdr ? ' HDR' : ' 10-bit SDR'}` : 'Main'}`
-            : result.encoder === 'h264_videotoolbox' ? 'Apple VideoToolbox' : result.encoder === 'libx265' ? (result.tenBit ? 'HEVC Main10' : 'HEVC Main') : 'H.264';
-    const hdrNote = result.dolbyVisionConverted ? ' • Dolby Vision converted safely to HDR10-compatible output' : '';
-    const testNote = isTest ? `${modeLabel} • ` : '';
-    setStatus(`${testNote}Finished with ${encoderLabel}${result.qualitySetting ? ` (${result.qualitySetting})` : ''}${hdrNote}: ${basename(result.output)} — click here to show it.`, 'success');
-    const output = result.output;
-    elements.status.onclick = () => api.revealOutput(output);
+    setStatus('');
+    showCompletion(isTest);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     setStatus(message, message === 'Export cancelled.' ? '' : 'error');
@@ -1013,14 +1057,23 @@ api.onProgress(value => {
   elements.progressValue.textContent = `${percent}%`;
 });
 
-for (const target of [elements.videoPicker, elements.subtitlePicker]) {
+api.onFileDrop(payload => {
+  if (state.exporting || state.generating || !payload?.paths?.length) return;
+  const x = payload.position.x / window.devicePixelRatio;
+  const y = payload.position.y / window.devicePixelRatio;
+  const target = document.elementFromPoint(x, y);
+  const path = payload.paths[0];
+  if (target?.closest('#previewStage, #videoPicker')) setVideo(path);
+  else if (target?.closest('#subtitlePicker')) setSubtitle(path);
+});
+for (const target of [elements.videoPicker, elements.subtitlePicker, elements.previewStage]) {
   target.addEventListener('dragover', event => { event.preventDefault(); });
   target.addEventListener('drop', event => {
     event.preventDefault();
     const file = event.dataTransfer.files[0];
     if (!file) return;
     const filePath = api.filePath(file);
-    if (target === elements.videoPicker) setVideo(filePath); else setSubtitle(filePath);
+    if (target === elements.subtitlePicker) setSubtitle(filePath); else setVideo(filePath);
   });
 }
 

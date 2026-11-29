@@ -99,6 +99,43 @@ impl StagedOutput {
         Ok(Self { _dir: dir, path })
     }
 
+    // Publish atomically without replacing an earlier export, including across concurrent instances.
+    fn commit_new(&self, destination: &str, active: &Mutex<ExportJob>) -> Result<String, String> {
+        let job = active.lock().unwrap();
+        job.check_cancelled()?;
+        let requested = Path::new(destination);
+        let parent = requested.parent().unwrap_or_else(|| Path::new("."));
+        let stem = requested.file_stem().ok_or("Invalid output filename.")?.to_string_lossy();
+        let extension = requested.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+        for number in 1..=10000 {
+            let candidate = if number == 1 { requested.to_path_buf() } else {
+                let suffix = if extension.is_empty() { String::new() } else { format!(".{extension}") };
+                parent.join(format!("{stem} ({number}){suffix}"))
+            };
+            match fs::hard_link(&self.path, &candidate) {
+                Ok(()) => return Ok(candidate.to_string_lossy().into_owned()),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(_) => {
+                    // Some removable or network filesystems do not support hard links.
+                    // Reserve the name exclusively before copying, so no existing file is replaced.
+                    let mut output = match fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+                        Ok(file) => file,
+                        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                        Err(error) => return Err(format!("Could not save the finished export: {error}")),
+                    };
+                    let copied = fs::File::open(&self.path).and_then(|mut source| std::io::copy(&mut source, &mut output));
+                    drop(output);
+                    if let Err(error) = copied {
+                        let _ = fs::remove_file(&candidate);
+                        return Err(format!("Could not save the finished export: {error}"));
+                    }
+                    return Ok(candidate.to_string_lossy().into_owned());
+                }
+            }
+        }
+        Err("Could not find an available output filename.".into())
+    }
+
     fn commit(&self, destination: &str, active: &Mutex<ExportJob>) -> Result<(), String> {
         // Serialize publishing with cancellation, so an existing export is safe until commit.
         let job = active.lock().unwrap();
@@ -559,13 +596,15 @@ pub fn choose_ffmpeg(state: State<AppState>) -> ToolStatus {
 }
 
 #[tauri::command]
-pub fn choose_video() -> String {
-    rfd::FileDialog::new()
+pub fn choose_video(app: tauri::AppHandle) -> String {
+    let selected = rfd::FileDialog::new()
         .set_title("Choose a video")
         .add_filter("Videos", VIDEO_EXTENSIONS)
-        .pick_file()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default()
+        .pick_file();
+    if let Some(ref path) = selected {
+        let _ = app.asset_protocol_scope().allow_file(path);
+    }
+    selected.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 #[tauri::command]
@@ -1691,6 +1730,10 @@ fn encoder_args(
         ]
         .map(str::to_owned)
         .to_vec();
+        if ratio(&m.fps, 0.0) > 0.0 && ratio(&m.fps, 0.0) <= 2.0 {
+            // x265 can emit invalid reordered DTS for extremely low frame rates.
+            args.extend(["-bf".into(), "0".into()]);
+        }
         args.extend(color_args(m));
         ("libx265".into(), args, ten)
     } else if let Some(encoder) = windows_encoder {
@@ -1787,7 +1830,7 @@ fn arg_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 
 fn quality_setting_from_args(encoder: &str, args: &[String]) -> Option<String> {
     if encoder.ends_with("_videotoolbox") {
-        Some(format!("Quality {}", arg_value(args, "-q:v")?))
+        Some(format!("CQ {}", arg_value(args, "-q:v")?))
     } else if encoder.starts_with("libx") {
         Some(format!("CRF {}", arg_value(args, "-crf")?))
     } else if encoder.ends_with("_nvenc") {
@@ -1799,13 +1842,29 @@ fn quality_setting_from_args(encoder: &str, args: &[String]) -> Option<String> {
     } else { None }
 }
 
+fn subtitle_output_name(requested: &str, encoder: &str, quality: &str) -> String {
+    let Some(base) = requested.strip_suffix(" - SB.mp4") else {
+        return requested.to_owned();
+    };
+    let name = if encoder.ends_with("_nvenc") { "NVENC" }
+        else if encoder.ends_with("_qsv") { "QuickSync" }
+        else if encoder.ends_with("_amf") { "AMF" }
+        else if encoder.ends_with("_videotoolbox") { "VideoToolbox" }
+        else if encoder == "libx264" { "x264" }
+        else if encoder == "libx265" { "x265" }
+        else { "CPU" };
+    let setting: String = quality.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
+    if setting.is_empty() { format!("{base} - SB-{name}.mp4") }
+    else { format!("{base} - SB-{name}-{setting}.mp4") }
+}
+
 fn quality_profile_for_args(encoder: &str, args: &[String], ten: bool, metadata: &MediaMetadata) -> Result<QualityProfile, String> {
     let cpu_base = if encoder.starts_with("libx") {
         Some(arg_value(args, "-crf").ok_or("Missing CRF")?.parse::<i64>().map_err(|_| "Invalid CRF")? + 27)
     } else { None };
     let values = (60..=100).map(|quality| {
         if encoder.ends_with("_videotoolbox") {
-            format!("Quality {}", quality.min(95))
+            format!("CQ {}", quality.min(95))
         } else if let Some(base) = cpu_base {
             format!("CRF {}", software_crf(base, quality))
         } else {
@@ -2095,11 +2154,12 @@ fn burn_video(
     if out.rotation != m.rotation {
         return Err("Export safety check failed: the output orientation changed.".into());
     }
-    staged.commit(&input.output_path, active)?;
-    emit(1.0);
     let quality_setting = quality_setting_from_args(&encoder, &used_args).unwrap_or_default();
+    let requested = subtitle_output_name(&input.output_path, &encoder, &quality_setting);
+    let output = staged.commit_new(&requested, active)?;
+    emit(1.0);
     Ok(ExportResult {
-        output: input.output_path,
+        output,
         font_count: p.font_count,
         encoder,
         quality: input.settings.quality.round() as i64,
@@ -2913,10 +2973,10 @@ fn compress_video(
     if clip.is_none() {
         validate_frame_count(&m, &metadata)?;
     }
-    staged.commit(&input.output_path, active)?;
+    let output = staged.commit_new(&input.output_path, active)?;
     emit(1.0);
     Ok(CompressionResult {
-        output: input.output_path,
+        output,
         bytes,
         plan,
         metadata,
@@ -3220,8 +3280,8 @@ mod tests {
             }
         }
         let profile = quality_profile_for_args("hevc_videotoolbox", &[], false, &metadata).unwrap();
-        assert_eq!(profile.values[30], "Quality 90");
-        assert_eq!(profile.values[40], "Quality 95");
+        assert_eq!(profile.values[30], "CQ 90");
+        assert_eq!(profile.values[40], "CQ 95");
     }
 
     #[test]
@@ -3257,6 +3317,32 @@ mod tests {
                 assert_eq!(arg_value(&max, "-qp_i"), Some("10"));
             }
         }
+    }
+
+    #[test]
+    fn subtitle_filename_keeps_original_and_uses_actual_encoder_quality() {
+        assert_eq!(subtitle_output_name("/tmp/Movie - SB.mp4", "libx264", "CRF 18"), "/tmp/Movie - SB-x264-CRF18.mp4");
+        let requested = "/tmp/Movie - reenc - SB.mp4";
+        assert_eq!(subtitle_output_name(requested, "h264_nvenc", "CQP 20"), "/tmp/Movie - reenc - SB-NVENC-CQP20.mp4");
+        assert_eq!(subtitle_output_name(requested, "libx264", "CRF 18"), "/tmp/Movie - reenc - SB-x264-CRF18.mp4");
+        assert_eq!(subtitle_output_name(requested, "h264_videotoolbox", "CQ 90"), "/tmp/Movie - reenc - SB-VideoToolbox-CQ90.mp4");
+        assert_eq!(subtitle_output_name("/tmp/30s test.mp4", "libx264", "CRF 18"), "/tmp/30s test.mp4");
+    }
+
+    #[test]
+    fn new_exports_never_replace_existing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("movie - compressed.mp4");
+        fs::write(&output, b"original export").unwrap();
+        let staged = StagedOutput::new(output.to_str().unwrap(), "source.mp4").unwrap();
+        fs::write(&staged.path, b"new export").unwrap();
+        let state = AppState::default();
+        let result = staged.commit_new(output.to_str().unwrap(), &state.export).unwrap();
+        assert_eq!(Path::new(&result).file_name().unwrap(), "movie - compressed (2).mp4");
+        assert_eq!(fs::read(&output).unwrap(), b"original export");
+        assert_eq!(fs::read(&result).unwrap(), b"new export");
+        let next = staged.commit_new(output.to_str().unwrap(), &state.export).unwrap();
+        assert!(next.ends_with("movie - compressed (3).mp4"));
     }
 
     #[test]
@@ -3625,6 +3711,39 @@ Dialogue: broken";
     }
 
     #[test]
+    #[ignore = "runs real FFmpeg exports to verify filenames and overwrite protection"]
+    fn real_export_names_keep_source_and_existing_files() {
+        let tools = tools_for(&AppState::default()).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("Movie - reenc.mp4");
+        fs::rename(make_clip(&tools, dir.path(), 2), &source).unwrap();
+        let before = fs::read(&source).unwrap();
+        let sub = dir.path().join("captions.srt");
+        fs::write(&sub, "1\n00:00:00,000 --> 00:00:02,000\nFilename test\n").unwrap();
+        let existing_burn = dir.path().join("Movie - reenc - SB-x264-CRF18.mp4");
+        let quality = 90.0;
+        let input = ExportInput { video_path: source.to_string_lossy().into_owned(), subtitle_path: sub.to_string_lossy().into_owned(), output_path: dir.path().join("Movie - reenc - SB.mp4").to_string_lossy().into_owned(), metadata: None, settings: SubtitleSettings { quality, windows_encoder: "software".into(), ..Default::default() }, clip_start: 0.0, clip_duration: 0.0 };
+        let m = probe_media(&tools.ffprobe, source.to_str().unwrap()).unwrap();
+        let (encoder, args, _) = encoder_args(&tools.ffmpeg, &m, &input.settings);
+        let quality = quality_setting_from_args(&encoder, &args).unwrap();
+        let final_name = subtitle_output_name(&input.output_path, &encoder, &quality);
+        fs::write(&final_name, b"existing burn").unwrap();
+        let output = burn_video(&tools, input, &Mutex::new(ExportJob::default()), &|_| {}).unwrap();
+        assert!(output.output.ends_with(" (2).mp4"));
+        assert_eq!(fs::read(&final_name).unwrap(), b"existing burn");
+        assert_eq!(fs::read(&source).unwrap(), before);
+        let compressed = dir.path().join("Movie - reenc - 7MB.mp4");
+        fs::write(&compressed, b"existing compression").unwrap();
+        let result = run_compression(&tools, &source, &compressed, 7.0, (0.0, 0.0)).unwrap();
+        assert!(result.output.ends_with("Movie - reenc - 7MB (2).mp4"));
+        assert_eq!(fs::read(&compressed).unwrap(), b"existing compression");
+        assert_eq!(fs::read(&source).unwrap(), before);
+        assert!(probe_media(&tools.ffprobe, &output.output).is_ok());
+        assert!(probe_media(&tools.ffprobe, &result.output).is_ok());
+        let _ = existing_burn;
+    }
+
+    #[test]
     #[ignore = "runs FFmpeg and libass against a generated video"]
     fn real_preview_renders_with_and_without_subtitles() {
         let tools = find_tools(None).expect("FFmpeg with libass is required");
@@ -3745,7 +3864,9 @@ Dialogue: broken";
             ("low", "320x180", "1/2", "3", false),
             ("high", "640x360", "120", "97", false),
             ("variable", "640x360", "60", "45", false),
+            ("srgb", "640x360", "24", "12", false),
             ("4k", "3840x2160", "24", "7", false),
+            ("5k", "5120x2880", "1", "2", true),
             ("8k", "7680x4320", "1", "2", true),
         ] {
             let source = dir.path().join(format!("{label}.mp4"));
@@ -3791,6 +3912,9 @@ Dialogue: broken";
                     .map(str::to_owned)
                     .to_vec()
             });
+            if label == "srgb" {
+                args.extend(["-color_primaries", "bt709", "-color_trc", "iec61966-2-1", "-colorspace", "bt709"].map(str::to_owned));
+            }
             args.push(source.into());
             run_output(&tools.ffmpeg, &args).unwrap();
             let meta = probe_media(&tools.ffprobe, source).unwrap();
@@ -3827,6 +3951,10 @@ Dialogue: broken";
                 );
                 let burned = probe_media(&tools.ffprobe, &burn.output).unwrap();
                 assert_eq!((burned.width, burned.height), (meta.width, meta.height));
+                if label == "srgb" {
+                    assert_eq!(burned.color_transfer, meta.color_transfer, "sRGB burn transfer");
+                    assert_eq!(burned.color_primaries, meta.color_primaries, "sRGB burn primaries");
+                }
 
                 let compress_path = dir.path().join(format!("{label}-compress-{action}.mp4"));
                 let compressed = compress_video(
@@ -3851,6 +3979,10 @@ Dialogue: broken";
                     "{label} compress {action}"
                 );
                 assert_eq!(compressed.metadata.height, estimate.output_height);
+                if label == "srgb" {
+                    assert_eq!(compressed.metadata.color_transfer, meta.color_transfer, "sRGB compression transfer");
+                    assert_eq!(compressed.metadata.color_primaries, meta.color_primaries, "sRGB compression primaries");
+                }
                 assert!(
                     compressed.metadata.width <= meta.width && compressed.metadata.width <= 4096
                 );
@@ -4012,7 +4144,7 @@ Dialogue: broken";
                     result.encoder, expected,
                     "selected hardware may not silently fall back"
                 );
-                assert_eq!(result.quality_setting, format!("{} {}", if choice == "software" { "CRF" } else { "Quality" }, quality_value));
+                assert_eq!(result.quality_setting, format!("{} {}", if choice == "software" { "CRF" } else { "CQ" }, quality_value));
                 assert_eq!(result.quality, quality as i64);
                 assert_eq!(
                     frame_times(&tools, out),

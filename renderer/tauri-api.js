@@ -26,5 +26,7 @@ window.subaroll = {
   installUpdate: () => invoke('install_update'),
   fitWindow: () => {},
   filePath: file => file?.path || '',
+  mediaUrl: path => window.__TAURI__.core.convertFileSrc(path),
+  onFileDrop: callback => { listen('tauri://drag-drop', event => callback(event.payload)); },
   onProgress: callback => { listen('export-progress', event => callback(event.payload)); },
 };

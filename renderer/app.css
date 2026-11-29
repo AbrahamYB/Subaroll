@@ -533,3 +533,11 @@ button:focus-visible, select:focus-visible, #seek:focus-visible, .val-edit input
 .generate-languages summary { cursor: pointer; width: fit-content; }
 .generate-languages p { margin: 6px 0 0; line-height: 1.4; }
 .generate-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+
+.preview-stage video:not([hidden]) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+#playPreview:not([hidden]) { position: absolute; z-index: 2; display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #ffffff80; border-radius: 50%; background: #101114b8; color: white; cursor: pointer; font-size: 19px; padding-left: 5px; }
+#playPreview:hover { background: #38393bd9; }
+.actions button.is-complete { background: #bde982; color: #17200f; opacity: 1; }
+
+.preview-stage.is-playing #playPreview { opacity: 0; transition: opacity .15s ease; }
+.preview-stage.is-playing:hover #playPreview, .preview-stage.is-playing #playPreview:focus-visible { opacity: 1; }
