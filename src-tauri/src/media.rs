@@ -2837,7 +2837,7 @@ fn compress_video(
         ]);
         let mut first = args.clone();
         first.extend([
-            "-pass".into(),
+            "-pass:v".into(),
             "1".into(),
             "-an".into(),
             "-progress".into(),
@@ -2856,7 +2856,7 @@ fn compress_video(
             &report,
             active,
         )?;
-        args.extend(["-pass".into(), "2".into()]);
+        args.extend(["-pass:v".into(), "2".into()]);
         append_output(&mut args, &staged_path);
         run_progress(
             &tools.ffmpeg,

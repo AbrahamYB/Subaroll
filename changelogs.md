@@ -18,7 +18,7 @@ Release history for Subaroll. Public releases use the `major.minor` format (`v1.
 - Export and test buttons show an animated green Completed state and reset when settings or the preview change.
 - Video exports are saved beside the source without overwriting existing files. Compression uses names such as `Movie - 7MB.mp4` and `Movie - 30S.mp4` for a test. Subtitle burn filenames include the actual encoder and quality, such as `Movie - SB-NVENC-CQP20.mp4`; existing source-name suffixes are preserved.
 - VideoToolbox quality is shown as CQ and filenames use the actual encoder quality value.
-- Fixed invalid CPU HEVC timestamps for very low-frame-rate, large-resolution subtitle burns. Short synthetic 5K and 8K burn and compression tests passed at 1 and 24 fps; sRGB-tagged tests retained the tested color tags.
+- Fixed Windows CPU compression attempting a second pass on audio, and fixed invalid CPU HEVC timestamps for very low-frame-rate, large-resolution subtitle burns. Short synthetic 5K and 8K burn and compression tests passed at 1 and 24 fps; sRGB-tagged tests retained the tested color tags.
 
 ### Packaging
 
