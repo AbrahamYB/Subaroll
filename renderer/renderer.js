@@ -307,6 +307,7 @@ async function checkForUpdates(manual = false) {
   try {
     const { installedVersion, update } = await api.checkForUpdate();
     state.availableUpdate = update;
+    elements.updateButton.classList.toggle('is-available', Boolean(update));
     if (update) {
       elements.updateButton.textContent = `Install v${publicReleaseVersion(update.version)}`;
       elements.updateButton.title = [`Installed build ${installedVersion}. Available build ${update.version}.`, update.notes].filter(Boolean).join('\n\n');
@@ -339,6 +340,7 @@ async function installAvailableUpdate() {
   } catch (error) {
     const noLongerAvailable = String(error).includes('No update is available.');
     if (noLongerAvailable) state.availableUpdate = null;
+    elements.updateButton.classList.toggle('is-available', Boolean(state.availableUpdate));
     setStatus(noLongerAvailable ? 'That update is no longer available. Check again.' : `Update failed: ${error}`, noLongerAvailable ? '' : 'error');
     elements.updateButton.textContent = state.availableUpdate ? `Install v${publicReleaseVersion(state.availableUpdate.version)}` : 'Check for updates';
     elements.updateButton.disabled = false;

@@ -497,6 +497,9 @@ button:focus-visible, select:focus-visible, #seek:focus-visible, .val-edit input
 .update-button { transform-origin: right center; }
 .update-button.is-current,
 .update-button.is-current:disabled { color: #d8f5a3; opacity: 1; }
+.update-button.is-available,
+.update-button.is-available:hover,
+.update-button.is-available:disabled { color: #d8f5a3; opacity: 1; font-size: 13px; padding-inline: 8px; text-align: center; transform-origin: center; }
 .update-button.is-error,
 .update-button.is-error:disabled { color: #ffb2a7; opacity: 1; }
 
