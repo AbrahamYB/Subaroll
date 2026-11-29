@@ -4,14 +4,17 @@ Subaroll burns subtitles into video and compresses video to a chosen file-size t
 
 ## Features
 
+
 ### Subtitle burn-in
+
+- Generate subtitles locally with the bundled Parakeet Redux model, including when the video already has subtitles. Choose an audio track and save the result as an SRT file. The model supports 25 languages; it transcribes speech and does not translate it or support Japanese.
 
 - Open SRT, ASS, SSA, VTT, SUB, and SMI subtitle files, or select a supported embedded text subtitle track. Image-based subtitle tracks are not supported by the language picker.
 - Matching subtitle files are found beside the video and in nearby `Subs` or `Subtitles` folders. When multiple supported languages are detected, the language picker shows the available tracks.
 - Preview the rendered subtitles while adjusting delay, position, and size. A 30-second test exports the whole clip when it is shorter than 30 seconds.
 - Preserve authored ASS styling and adjust dialogue while keeping signs in place where supported. Plain-text subtitles use a white, outlined preset.
 - Preserve source resolution, aspect ratio, frame timing, and HDR/10-bit signaling where supported. Wide cinematic sources can receive lower padding for subtitles without stretching the picture.
-- Select an available encoder or use Auto. Burn quality shows the selected encoder's actual setting: NVIDIA CQP, AMD CQP, Intel ICQ, CPU CRF, or Apple VideoToolbox quality. NVIDIA and AMD CQP, Intel ICQ, and CPU CRF reach 10; AMD displays the P-frame QP, with offsets for other frame types.
+- Select an available encoder or use Auto. Burn quality shows the selected encoder's actual setting: NVIDIA CQP, AMD CQP, Intel ICQ, CPU CRF, or Apple VideoToolbox CQ. NVIDIA and AMD CQP, Intel ICQ, and CPU CRF reach 10; AMD displays the P-frame QP, with offsets for other frame types.
 
 ### File-size compression
 
@@ -21,12 +24,12 @@ Subaroll burns subtitles into video and compresses video to a chosen file-size t
 - The selected size is a ceiling. Targets of 5 MB and above use decimal MB with a 1% margin; smaller targets use 1,048,576 bytes per MB. Targets that cannot provide at least 150 kbps of video are refused before encoding.
 - NVIDIA can try multiple CQP values for short exports; long exports use bitrate control to avoid repeated full-length passes. Hardware encoding can retry or fall back to two-pass CPU encoding when needed to meet the target.
 
-## Install 1.3
+## Install 1.4
 
-- **macOS 11 or newer, Apple silicon only (M1 or newer):** download [Subaroll 1.3 for macOS](https://github.com/AbrahamYB/Subaroll/releases/download/v1.3/Subaroll_1.3_aarch64.dmg), drag Subaroll into Applications, then right-click the app and choose **Open** on first launch. Install a full FFmpeg build with libass, such as Homebrew's `ffmpeg-full`.
-- **Windows 11 x64:** download the [setup EXE](https://github.com/AbrahamYB/Subaroll/releases/download/v1.3/Subaroll_1.3_x64-setup.exe) or [MSI installer](https://github.com/AbrahamYB/Subaroll/releases/download/v1.3/Subaroll_1.3_x64.msi). FFmpeg and FFprobe are included. If SmartScreen appears, choose **More info → Run anyway**.
+- **macOS 11 or newer, Apple silicon only (M1 or newer):** download [Subaroll 1.4 for macOS](https://github.com/AbrahamYB/Subaroll/releases/download/v1.4/Subaroll_1.4_aarch64.dmg), drag Subaroll into Applications, then right-click the app and choose **Open** on first launch. FFmpeg, FFprobe, and the subtitle model are included.
+- **Windows 11 x64:** download the [setup EXE](https://github.com/AbrahamYB/Subaroll/releases/download/v1.4/Subaroll_1.4_x64-setup.exe) or [MSI installer](https://github.com/AbrahamYB/Subaroll/releases/download/v1.4/Subaroll_1.4_x64.msi). FFmpeg, FFprobe, and the subtitle model are included. If SmartScreen appears, choose **More info → Run anyway**.
 
-The release installers are unsigned and not notarized. Windows release packages include the pinned FFmpeg build documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The release installers are unsigned and not notarized. Release packages include the pinned FFmpeg builds documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## App updates
 
@@ -49,6 +52,8 @@ Then open Subaroll from Applications. This removes the quarantine attribute from
 3. Run `npm start`.
 
 On macOS, Subaroll automatically prefers Homebrew's `ffmpeg-full`.
+
+For 1.4 release builds, the build scripts prepare the bundled subtitle model and engine and, on macOS, FFmpeg and FFprobe. CMake and network access are needed when preparing the dependencies for the first time.
 
 ## Build
 

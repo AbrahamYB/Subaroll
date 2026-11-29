@@ -2,10 +2,28 @@
 
 Release history for Subaroll. Public releases use the `major.minor` format (`v1.0`, `v1.1`, `v1.2`).
 
-## Unreleased
+## v1.4
 
-- Bundled FFmpeg and FFprobe on macOS and removed the Windows offline WebView2 installer to reduce downloads.
-- Added on-device multilingual subtitle generation using the bundled Parakeet Redux model, including when existing subtitle tracks are available.
+### Automatic subtitles
+
+- Generate subtitles locally from a selected audio track with the bundled Parakeet Redux model, even when existing subtitle tracks are available. Track titles and language metadata are shown when available.
+- Supports 25 spoken languages, including English and Spanish. Generation transcribes the audio; it does not translate, and Japanese is not supported. Generated subtitles can be reviewed before burning.
+- The model and subtitle engine are included with the application; no separate model download is required.
+
+### Workspace and exports
+
+- Refined subtitle file controls, the Generate dialog, language selection, encoder and codec menus, and compression estimates. Unavailable encoders are hidden, selected subtitle files display their filenames, and an available update is highlighted.
+- Added source-video playback in Compress mode with a single play/pause control and the existing timeline. Playback depends on system codec support; some files, including MKV, may only show a still preview.
+- Added video drag-and-drop onto the preview in Burn and Compress. Removed informational messages over the preview.
+- Export and test buttons show an animated green Completed state and reset when settings or the preview change.
+- Video exports are saved beside the source without overwriting existing files. Compression uses names such as `Movie - 7MB.mp4` and `Movie - 30S.mp4` for a test. Subtitle burn filenames include the actual encoder and quality, such as `Movie - SB-NVENC-CQP20.mp4`; existing source-name suffixes are preserved.
+- VideoToolbox quality is shown as CQ and filenames use the actual encoder quality value.
+- Fixed invalid CPU HEVC timestamps for very low-frame-rate, large-resolution subtitle burns. Short synthetic 5K and 8K burn and compression tests passed at 1 and 24 fps; sRGB-tagged tests retained the tested color tags.
+
+### Packaging
+
+- Bundled FFmpeg and FFprobe on Apple silicon macOS. Windows installers use the WebView2 download bootstrapper instead of including the offline WebView2 installer.
+- Both platform builds bundle the subtitle engine and model. Release updates remain signed separately from the unsigned app installers.
 
 ## v1.3
 

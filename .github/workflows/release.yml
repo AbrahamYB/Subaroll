@@ -106,6 +106,8 @@ jobs:
           $env:SUBAROLL_FFMPEG = Join-Path $testTools 'ffmpeg.exe'
           node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_subtitle_tracks_discover_and_extract -- --ignored
           if ($LASTEXITCODE -ne 0) { throw 'Subtitle track test failed.' }
+          node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_export_names_keep_source_and_existing_files -- --ignored
+          if ($LASTEXITCODE -ne 0) { throw 'Real export filename test failed.' }
 
       - name: Test real subtitle track detection on macOS
         if: runner.os == 'macOS'
@@ -116,6 +118,7 @@ jobs:
           cp src-tauri/binaries/ffprobe-aarch64-apple-darwin "$RUNNER_TEMP/subaroll-tools/ffprobe"
           export SUBAROLL_FFMPEG="$RUNNER_TEMP/subaroll-tools/ffmpeg"
           node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_subtitle_tracks_discover_and_extract -- --ignored
+          node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_export_names_keep_source_and_existing_files -- --ignored
 
       - name: Derive major.minor asset version from release tag
         id: release_version
@@ -176,6 +179,9 @@ jobs:
             if ([BitConverter]::ToUInt16($bytes, ($peOffset + 92)) -ne 2) {
               throw "Subaroll.exe in $payload is not a Windows GUI executable."
             }
+            $engine = Get-ChildItem -LiteralPath $payload -Recurse -Filter "subaroll-asr.exe" | Select-Object -First 1
+            $model = Get-ChildItem -LiteralPath $payload -Recurse -Filter "parakeet-redux.gguf" | Select-Object -First 1
+            if (-not $engine -or -not $model) { throw "Subtitle engine or model missing from $payload." }
             foreach ($tool in @("ffmpeg.exe", "ffprobe.exe")) {
               $toolPath = Join-Path $app.DirectoryName $tool
               if (-not (Test-Path -LiteralPath $toolPath)) { throw "$tool is missing beside Subaroll.exe in $payload." }
@@ -183,3 +189,13 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "$tool could not run from $payload." }
             }
           }
+
+      - name: Verify macOS app payload
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          app="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Subaroll.app/Contents"
+          test -x "$app/MacOS/ffmpeg"
+          test -x "$app/MacOS/ffprobe"
+          test -x "$app/MacOS/subaroll-asr"
+          test -s "$app/Resources/models/parakeet-redux.gguf"
