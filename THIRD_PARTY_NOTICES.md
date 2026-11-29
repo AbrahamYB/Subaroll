@@ -18,9 +18,9 @@ archive `ffmpeg-9.0.2-full-macos-arm64.zip`, SHA-256
 The corresponding GPL license accompanies the bundled tools.
 
 The Windows release bundles `ffmpeg.exe` and `ffprobe.exe` from the pinned
-[BtbN FFmpeg GPL build](https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-14-12-37),
-archive `ffmpeg-N-128909-g604ef3784d-win64-gpl.zip`, SHA-256
-`1adf262a8238d059a3a6e1949f026ba4b071bfa29b2399af53557cbc63008658`.
+[BtbN FFmpeg GPL build](https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-28-13-45),
+archive `ffmpeg-N-129349-g67240ca40f-win64-gpl.zip`, SHA-256
+`4605086cec2e9007ee575ab16623fc8d324b915002d624973d1d6e7456217ea1`.
 
 FFmpeg is a separate program distributed under the GNU General Public License.
 Its source code is available from [FFmpeg](https://ffmpeg.org/download.html) and
