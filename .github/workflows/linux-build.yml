@@ -26,7 +26,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 rpm xvfb espeak-ng
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 rpm xvfb espeak-ng gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa gstreamer1.0-libav
       - run: npm ci
       - name: Prepare video and subtitle engines
         run: |
@@ -48,6 +48,17 @@ jobs:
           "$tools/ffmpeg" -v error -y -i "$RUNNER_TEMP/voice.wav" -ac 1 -ar 16000 "$RUNNER_TEMP/speech.wav"
           "src-tauri/binaries/subaroll-asr-${{ matrix.arch }}-unknown-linux-gnu" transcribe --model src-tauri/binaries/parakeet-redux.gguf --input "$RUNNER_TEMP/speech.wav" --threads 2 --timestamps --json --vad > "$RUNNER_TEMP/transcript.json"
           python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert isinstance(p.get("words"),list) and p["words"], "No transcribed words"' "$RUNNER_TEMP/transcript.json"
+      - name: Stage the GStreamer plugins bundled for Compress preview
+        run: |
+          set -euo pipefail
+          plugin_dir="/usr/lib/$(uname -m)-linux-gnu/gstreamer-1.0"
+          staged="$RUNNER_TEMP/gst-plugins"
+          mkdir -p "$staged"
+          for name in alsa app audioconvert audioparsers audioresample autodetect coreelements deinterlace isomp4 jpeg libav matroska playback pulseaudio typefindfunctions videoconvert videoscale volume; do
+            test -f "$plugin_dir/libgst$name.so" || { echo "Missing GStreamer plugin: $name"; exit 1; }
+            cp "$plugin_dir/libgst$name.so" "$staged/"
+          done
+          echo "GSTREAMER_PLUGINS_DIR=$staged" >> "$GITHUB_ENV"
       - name: Build AppImage, Debian and RPM packages
         run: node scripts/run-tauri.js build --bundles appimage,deb,rpm --config src-tauri/tauri.release.linux.json
       - name: Verify AppImage payload and launch
@@ -68,6 +79,16 @@ jobs:
           test -n "$(find squashfs-root -type f -name parakeet-redux.gguf -size +200M -print -quit)"
           squashfs-root/usr/bin/ffmpeg -version > /dev/null
           squashfs-root/usr/bin/ffprobe -version > /dev/null
+          test -f squashfs-root/usr/lib/gstreamer-1.0/libgsttauriasset.so
+          for name in isomp4 matroska playback libav jpeg coreelements typefindfunctions; do
+            test -f "squashfs-root/usr/lib/gstreamer-1.0/libgst$name.so"
+          done
+          missing=0
+          for plugin in squashfs-root/usr/lib/gstreamer-1.0/*.so; do
+            if LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib" ldd "$plugin" | grep 'not found'; then missing=1; echo "Unresolved libraries for $plugin"; fi
+          done
+          test "$missing" -eq 0
+          du -sh squashfs-root/usr/lib/gstreamer-1.0 squashfs-root
           set +e
           timeout 20s xvfb-run -a env WEBKIT_DISABLE_COMPOSITING_MODE=1 ./squashfs-root/AppRun > "$RUNNER_TEMP/app.log" 2>&1
           status=$?

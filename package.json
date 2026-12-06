@@ -14,6 +14,6 @@
     "build:linux": "python3 scripts/prepare-linux-ffmpeg.py && python3 scripts/prepare-subtitle-engine.py && node scripts/run-tauri.js build --bundles appimage,deb,rpm --config src-tauri/tauri.release.linux.json"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.9.3"
+    "@tauri-apps/cli": "^2.13.0"
   }
 }

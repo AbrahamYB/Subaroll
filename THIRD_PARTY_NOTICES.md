@@ -28,6 +28,10 @@ the exact build scripts are available from
 [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). Subaroll
 invokes FFmpeg as a subprocess and does not modify FFmpeg.
 
+## GStreamer media framework (Linux AppImage)
+
+The Linux AppImage bundles GStreamer 1.20 core libraries and plugins for Compress preview, licensed under LGPL-2.1-or-later. This includes gst-libav for H.264/AAC decoding, which links FFmpeg libavcodec (LGPL with GPL components in distribution builds), and Tauri's MIT-licensed [asset protocol plugin](https://github.com/tauri-apps/tauri-gstreamer-plugin). Source is available from [GStreamer](https://gstreamer.freedesktop.org/) and the distribution's source packages.
+
 ## Interface fonts
 
 IBM Plex Sans and IBM Plex Mono are distributed under the SIL Open
