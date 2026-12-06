@@ -45,8 +45,8 @@ button { color: inherit; }
   height: 33px; -webkit-app-region: drag;
 }
 .app-shell { display: flex; justify-content: center; height: 100%; padding: 33px 18px 13px; }
-.platform-windows .window-drag-region { display: none; }
-.platform-windows .app-shell { padding-top: 8px; }
+.platform-windows .window-drag-region, .platform-linux .window-drag-region { display: none; }
+.platform-windows .app-shell, .platform-linux .app-shell { padding-top: 8px; }
 .stage-col {
   display: grid; flex: 0 1 844px; min-width: 0; height: 100%; gap: 8px;
   grid-template-rows: auto minmax(0, 1fr) auto;

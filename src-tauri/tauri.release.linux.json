@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "externalBin": ["binaries/ffmpeg", "binaries/ffprobe", "binaries/subaroll-asr"],
+    "resources": {
+      "binaries/FFMPEG-LICENSE.txt": "FFMPEG-LICENSE.txt",
+      "binaries/PARAKEET-LICENSE.txt": "PARAKEET-LICENSE.txt",
+      "binaries/parakeet-redux.gguf": "models/parakeet-redux.gguf",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
+    }
+  }
+}

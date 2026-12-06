@@ -10,7 +10,8 @@
     "build:mac": "python3 scripts/prepare-macos-ffmpeg.py && python3 scripts/prepare-subtitle-engine.py && node scripts/run-tauri.js build --bundles app --config src-tauri/tauri.release.macos.json",
     "build:win": "npm run prepare:ffmpeg:win && python scripts/prepare-subtitle-engine.py && node scripts/run-tauri.js build --bundles nsis --config src-tauri/tauri.release.windows.json",
     "prepare:ffmpeg:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-windows-ffmpeg.ps1",
-    "update:installed:mac": "./scripts/update-installed-mac.sh"
+    "update:installed:mac": "./scripts/update-installed-mac.sh",
+    "build:linux": "python3 scripts/prepare-linux-ffmpeg.py && python3 scripts/prepare-subtitle-engine.py && node scripts/run-tauri.js build --bundles appimage,deb,rpm --config src-tauri/tauri.release.linux.json"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.3"

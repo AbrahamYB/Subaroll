@@ -1,0 +1,84 @@
+name: Build Linux test packages
+on:
+  push:
+    branches: ['linux-build']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            arch: x86_64
+          - os: ubuntu-22.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 rpm xvfb espeak-ng
+      - run: npm ci
+      - name: Prepare video and subtitle engines
+        run: |
+          python3 scripts/prepare-linux-ffmpeg.py
+          python3 scripts/prepare-subtitle-engine.py
+      - name: Test bundled engines and real exports
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/subaroll-tools"
+          mkdir -p "$tools"
+          cp "src-tauri/binaries/ffmpeg-${{ matrix.arch }}-unknown-linux-gnu" "$tools/ffmpeg"
+          cp "src-tauri/binaries/ffprobe-${{ matrix.arch }}-unknown-linux-gnu" "$tools/ffprobe"
+          export SUBAROLL_FFMPEG="$tools/ffmpeg"
+          npm test
+          node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_subtitle_tracks_discover_and_extract -- --ignored
+          node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_export_names_keep_source_and_existing_files -- --ignored
+          espeak-ng -w "$RUNNER_TEMP/voice.wav" 'This is a test of subtitles.'
+          "$tools/ffmpeg" -v error -y -i "$RUNNER_TEMP/voice.wav" -ac 1 -ar 16000 "$RUNNER_TEMP/speech.wav"
+          "src-tauri/binaries/subaroll-asr-${{ matrix.arch }}-unknown-linux-gnu" transcribe --model src-tauri/binaries/parakeet-redux.gguf --input "$RUNNER_TEMP/speech.wav" --threads 2 --timestamps --json --vad > "$RUNNER_TEMP/transcript.json"
+          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert isinstance(p.get("words"),list) and p["words"], "No transcribed words"' "$RUNNER_TEMP/transcript.json"
+      - name: Build AppImage, Debian and RPM packages
+        run: node scripts/run-tauri.js build --bundles appimage,deb,rpm --config src-tauri/tauri.release.linux.json
+      - name: Verify AppImage payload and launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle=src-tauri/target/release/bundle
+          appimage=$(find "$bundle/appimage" -maxdepth 1 -name '*.AppImage' -type f -print -quit)
+          test -n "$appimage"
+          test -n "$(find "$bundle/deb" -maxdepth 1 -name '*.deb' -type f -print -quit)"
+          test -n "$(find "$bundle/rpm" -maxdepth 1 -name '*.rpm' -type f -print -quit)"
+          appimage="$(realpath "$appimage")"
+          cd "$RUNNER_TEMP"
+          "$appimage" --appimage-extract > /dev/null
+          test -x squashfs-root/usr/bin/ffmpeg
+          test -x squashfs-root/usr/bin/ffprobe
+          test -x squashfs-root/usr/bin/subaroll-asr
+          test -n "$(find squashfs-root -type f -name parakeet-redux.gguf -size +200M -print -quit)"
+          squashfs-root/usr/bin/ffmpeg -version > /dev/null
+          squashfs-root/usr/bin/ffprobe -version > /dev/null
+          set +e
+          timeout 20s xvfb-run -a env WEBKIT_DISABLE_COMPOSITING_MODE=1 ./squashfs-root/AppRun > "$RUNNER_TEMP/app.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/app.log"
+          if [ "$status" -ne 124 ]; then echo "App exited unexpectedly: $status"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Subaroll-Linux-${{ matrix.arch }}
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 30

@@ -78,6 +78,22 @@ def main():
             shutil.copy2(build/'examples'/'cli'/'parakeet-cli',out)
             shutil.copy2(source/'LICENSE',DEST/'PARAKEET-LICENSE.txt')
             stamp.write_text(COMMIT + ' ' + hashlib.sha256(out.read_bytes()).hexdigest() + '\n')
+    elif sys.platform.startswith('linux'):
+        import platform
+        arch = {'x86_64': 'x86_64', 'aarch64': 'aarch64'}.get(platform.machine())
+        if not arch: raise SystemExit('Linux builds support x86_64 and aarch64.')
+        cmake = shutil.which('cmake')
+        if not cmake: raise SystemExit('Install CMake and a C++ compiler.')
+        out = DEST / f'subaroll-asr-{arch}-unknown-linux-gnu'
+        with tempfile.TemporaryDirectory(prefix='subaroll-engine-build-') as tmp:
+            source, build = Path(tmp) / 'source', Path(tmp) / 'build'
+            run(['git','clone','--no-checkout','https://github.com/mudler/parakeet.cpp.git',str(source)])
+            run(['git','-C',str(source),'checkout','--detach',COMMIT])
+            run(['git','-C',str(source),'submodule','update','--init','--depth','1','third_party/ggml'])
+            run([cmake,'-S',str(source),'-B',str(build),'-DCMAKE_BUILD_TYPE=Release','-DBUILD_SHARED_LIBS=OFF','-DPARAKEET_WITH_CED=OFF','-DPARAKEET_WITH_VOICEDETECT=OFF','-DPARAKEET_BUILD_SERVER=OFF','-DGGML_NATIVE=OFF','-DGGML_OPENMP=OFF','-DGGML_BLAS=OFF'])
+            run([cmake,'--build',str(build),'--target','parakeet-cli','-j','4'])
+            shutil.copy2(build/'examples'/'cli'/'parakeet-cli',out)
+            shutil.copy2(source/'LICENSE',DEST/'PARAKEET-LICENSE.txt')
     elif sys.platform == 'win32':
         cmake = shutil.which('cmake')
         if not cmake: raise SystemExit('Install CMake and Visual Studio C++ tools to build the subtitle engine.')

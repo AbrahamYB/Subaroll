@@ -478,6 +478,7 @@ async function checkTools() {
     state.platform = result.platform || '';
     document.documentElement.classList.toggle('platform-windows', state.platform === 'windows');
     document.documentElement.classList.toggle('platform-macos', state.platform === 'macos');
+    document.documentElement.classList.toggle('platform-linux', state.platform === 'linux');
     state.toolsReady = result.ok;
     if (!result.ok) {
       setStatus('FFmpeg with libass is required.', 'error');
