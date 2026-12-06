@@ -42,7 +42,7 @@ jobs:
           for distro in fedora arch; do
             if [ "$distro" = fedora ]; then
               image=fedora:latest
-              install='dnf -y install xorg-x11-server-Xvfb mesa-libGL alsa-lib dbus-x11 wayland-libs libxkbcommon'
+              install='dnf -y install xorg-x11-server-Xvfb mesa-libGL alsa-lib dbus-x11 libwayland-client libwayland-cursor libwayland-egl libxkbcommon'
             else
               image=archlinux:base
               install='pacman -Syu --noconfirm --needed xorg-server-xvfb mesa libx11 alsa-lib dbus wayland libxkbcommon'
