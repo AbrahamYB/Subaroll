@@ -42,10 +42,10 @@ jobs:
           for distro in fedora arch; do
             if [ "$distro" = fedora ]; then
               image=fedora:latest
-              install='dnf -y install xorg-x11-server-Xvfb mesa-libGL alsa-lib dbus-x11'
+              install='dnf -y install xorg-x11-server-Xvfb mesa-libGL alsa-lib dbus-x11 wayland-libs libxkbcommon'
             else
               image=archlinux:base
-              install='pacman -Syu --noconfirm --needed xorg-server-xvfb mesa libx11 alsa-lib dbus'
+              install='pacman -Syu --noconfirm --needed xorg-server-xvfb mesa libx11 alsa-lib dbus wayland libxkbcommon'
             fi
             echo "Checking $distro"
             docker run --rm -v "$PWD/squashfs-root:/app:ro" "$image" /bin/bash -c "set -e; $install; /app/usr/bin/ffmpeg -version >/dev/null; /app/usr/bin/ffprobe -version >/dev/null; /app/usr/bin/subaroll-asr --help >/dev/null 2>&1 || true; Xvfb :99 -screen 0 1280x1024x24 >/tmp/xvfb.log 2>&1 & export DISPLAY=:99; export WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 NO_AT_BRIDGE=1; sleep 3; set +e; timeout 20s /app/AppRun >/tmp/subaroll.log 2>&1; code=\$?; cat /tmp/subaroll.log; test \$code -eq 124"
