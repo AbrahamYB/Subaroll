@@ -1,0 +1,73 @@
+name: Verify Linux packages
+on:
+  push:
+    branches: ['linux-package-check']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-22.04
+          - arch: aarch64
+            os: ubuntu-22.04-arm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Download verified packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh run download 47671530158 --repo "$GITHUB_REPOSITORY" --name 'Subaroll-Linux-${{ matrix.arch }}' --dir packages
+      - name: Verify downloaded files
+        run: |
+          set -euo pipefail
+          find packages -type f -printf '%p %s bytes\n'
+          test -n "$(find packages -name '*.AppImage' -type f -print -quit)"
+          test -n "$(find packages -name '*.deb' -type f -print -quit)"
+          test -n "$(find packages -name '*.rpm' -type f -print -quit)"
+      - name: Check Fedora and Arch startup
+        if: matrix.arch == 'x86_64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage=$(realpath "$(find packages -name '*.AppImage' -type f -print -quit)")
+          mkdir -p "$RUNNER_TEMP/linux-compat"
+          cd "$RUNNER_TEMP/linux-compat"
+          chmod +x "$appimage"
+          "$appimage" --appimage-extract > /dev/null
+          chmod -R a+rX squashfs-root
+          for distro in fedora arch; do
+            if [ "$distro" = fedora ]; then
+              image=fedora:latest
+              install='dnf -y install xorg-x11-server-Xvfb mesa-libGL alsa-lib dbus-x11'
+            else
+              image=archlinux:base
+              install='pacman -Syu --noconfirm --needed xorg-server-xvfb mesa libx11 alsa-lib dbus'
+            fi
+            echo "Checking $distro"
+            docker run --rm -v "$PWD/squashfs-root:/app:ro" "$image" /bin/bash -c "set -e; $install; /app/usr/bin/ffmpeg -version >/dev/null; /app/usr/bin/ffprobe -version >/dev/null; /app/usr/bin/subaroll-asr --help >/dev/null 2>&1 || true; Xvfb :99 -screen 0 1280x1024x24 >/tmp/xvfb.log 2>&1 & export DISPLAY=:99; export WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 NO_AT_BRIDGE=1; sleep 3; set +e; timeout 20s /app/AppRun >/tmp/subaroll.log 2>&1; code=\$?; cat /tmp/subaroll.log; test \$code -eq 124"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Subaroll-Linux-${{ matrix.arch }}-AppImage
+          path: packages/**/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Subaroll-Linux-${{ matrix.arch }}-RPM
+          path: packages/**/*.rpm
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Subaroll-Linux-${{ matrix.arch }}-DEB
+          path: packages/**/*.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
