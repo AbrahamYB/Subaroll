@@ -1,7 +1,7 @@
 name: Build Linux test packages
 on:
   push:
-    branches: ['linux-build']
+    branches: ['linux-build', 'linux-media-preview']
   workflow_dispatch:
 permissions:
   contents: read
