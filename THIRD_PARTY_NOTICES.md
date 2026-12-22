@@ -28,6 +28,13 @@ the exact build scripts are available from
 [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds). Subaroll
 invokes FFmpeg as a subprocess and does not modify FFmpeg.
 
+## Demo footage
+
+The images and video in [assets/readme](assets/readme) contain footage from *Sintel*,
+© copyright Blender Foundation | [durian.blender.org](https://durian.blender.org),
+licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The footage
+was cropped to 16:9 and subtitled. It is not part of the application.
+
 ## Interface fonts
 
 IBM Plex Sans and IBM Plex Mono are distributed under the SIL Open

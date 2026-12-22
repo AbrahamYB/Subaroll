@@ -2,10 +2,13 @@
 
 Subaroll burns subtitles into video and compresses video to a chosen file-size target. It is a Rust/Tauri desktop app for Apple-silicon Macs and Windows 11, using FFmpeg and libass for video and subtitle rendering.
 
+[![Subaroll generating subtitles, adjusting them, burning them into a video and compressing it](assets/readme/demo.webp)](assets/readme/demo.mp4)
+
 ## Features
 
-
 ### Subtitle burn-in
+
+<img src="assets/readme/burn.webp" width="660" alt="A generated subtitle previewed on a video, with size, position, delay and export controls">
 
 - Generate subtitles locally with the bundled Parakeet Redux model, including when the video already has subtitles. Choose an audio track and save the result as an SRT file. The model supports 25 languages; it transcribes speech and does not translate it or support Japanese.
 
@@ -17,6 +20,8 @@ Subaroll burns subtitles into video and compresses video to a chosen file-size t
 - Select an available encoder or use Auto. Burn quality shows the selected encoder's actual setting: NVIDIA CQP, AMD CQP, Intel ICQ, CPU CRF, or Apple VideoToolbox CQ. NVIDIA and AMD CQP, Intel ICQ, and CPU CRF reach 10; AMD displays the P-frame QP, with offsets for other frame types.
 
 ### File-size compression
+
+<img src="assets/readme/compress.webp" width="660" alt="Compression target set to 10 MB, with the planned resolution and bitrate">
 
 - Choose a target from **1 to 750 MB**, with snap points at 25, 50, 100, and 250 MB. The app estimates resolution and video bitrate as the target changes.
 - Compression preserves source frame timing and chooses resolution according to the bitrate budget without upscaling. The 30-second test uses the planned settings for the full video.
@@ -68,6 +73,8 @@ Release builds are produced natively by GitHub Actions: ARM64 on macOS and x64 o
 See [changelogs.md](changelogs.md) for the full release history and version-by-version details.
 
 ## Credits and license
+
+The demo and screenshots use footage from *Sintel*, © copyright Blender Foundation | [durian.blender.org](https://durian.blender.org), under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). It is cropped to 16:9 and shown with added subtitles.
 
 The target-size compression feature is independently written in Rust, using the workflow and design of [vladaad's DiscordCompressor](https://github.com/vladaad/discordcompressor) as its reference. Full credit to vladaad for the original compression approach. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled component licenses.
 
