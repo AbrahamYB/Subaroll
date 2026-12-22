@@ -16,6 +16,7 @@ export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=''
 npx tauri signer sign -f "$work/key" -p '' "$new" > /dev/null
 mv "$new.sig" "$work/feed/new.sig"
 cp "$new" "$work/feed/new.AppImage"
+new="$work/feed/new.AppImage"                       # building the old version empties the bundle folder
 node - "$work" "$version" "$port" <<'JS'
 const fs = require('node:fs');
 const [work, version, port] = process.argv.slice(2);
@@ -31,6 +32,7 @@ JS
 node scripts/run-tauri.js build --bundles appimage --config src-tauri/tauri.release.linux.json --config "$work/old.json"
 mv src-tauri/target/release/bundle/appimage/Subaroll_1.0.0_*.AppImage "$app"
 chmod 755 "$app"
+if cmp -s "$app" "$new"; then echo "The old and new AppImages are the same."; exit 1; fi
 
 python3 -m http.server "$port" --bind 127.0.0.1 --directory "$work/feed" > "$work/server.log" 2>&1 &
 server=$!
