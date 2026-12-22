@@ -1,7 +1,8 @@
 $ErrorActionPreference = "Stop"
 
-$archiveUrl = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-28-13-45/ffmpeg-N-129349-g67240ca40f-win64-gpl.zip"
-$expectedSha256 = "4605086cec2e9007ee575ab16623fc8d324b915002d624973d1d6e7456217ea1"
+# The last build of a month stays available; daily builds are deleted after two weeks.
+$archiveUrl = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-N-129410-g7deb6639f9-win64-gpl.zip"
+$expectedSha256 = "18fbb8bf7aea6afd9defd850778e71f5944131b7cab49f5e32931fe8826a3822"
 $temporaryRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
 $archive = Join-Path $temporaryRoot "subaroll-ffmpeg.zip"
 $expanded = Join-Path $temporaryRoot "subaroll-ffmpeg"

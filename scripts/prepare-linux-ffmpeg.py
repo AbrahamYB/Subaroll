@@ -12,16 +12,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEST = ROOT / 'src-tauri' / 'binaries'
-TAG = 'autobuild-2026-12-06-12-40'
+# The last build of a month stays available; daily builds are deleted after two weeks.
+TAG = 'autobuild-2026-11-30-12-45'
 BUILDS = {
-    'x86_64': ('linux64', 'df9611503f16025cde5faca5dd262fa7e89757756925d50ba2a5980efe5ce639'),
-    'aarch64': ('linuxarm64', '826049961304beb5ab61ee51b362f8dcf72ea9e783b81efcc051fa8330a6ed70'),
+    'x86_64': ('linux64', 'd6f0959892078e58b7e1c7f90c00a8385c69bbcbfbce7a26f53892523ab972d7'),
+    'aarch64': ('linuxarm64', '6845ae01fb79bd25224c27d63a201eff24888c7c59e7e533c6e4ce07da3fa8ea'),
 }
 if not sys.platform.startswith('linux') or platform.machine() not in BUILDS:
     raise SystemExit('This build requires x86_64 or aarch64 Linux.')
 arch = platform.machine()
 variant, expected = BUILDS[arch]
-name = f'ffmpeg-N-129609-g8538c65284-{variant}-gpl.tar.xz'
+name = f'ffmpeg-N-129410-g7deb6639f9-{variant}-gpl.tar.xz'
 url = f'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/{TAG}/{name}'
 DEST.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='subaroll-ffmpeg-') as temporary:
