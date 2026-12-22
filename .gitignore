@@ -20,6 +20,8 @@ src-tauri/binaries/
 *.zip
 *.exe
 *.dll
+!assets/readme/demo.mp4
+demo/.cache/
 test/**
 !test/*.test.js
 
