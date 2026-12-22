@@ -87,10 +87,6 @@ jobs:
           status=$?
           cat "$RUNNER_TEMP/app.log"
           if [ "$status" -ne 124 ]; then echo "App exited unexpectedly: $status"; exit 1; fi
-      - name: Test that an older AppImage updates itself
-        if: matrix.arch == 'x86_64'
-        timeout-minutes: 15
-        run: ./scripts/test-linux-update.sh src-tauri/target/release/bundle/appimage/*.AppImage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Subaroll-Linux-${{ matrix.arch }}
@@ -100,3 +96,15 @@ jobs:
             src-tauri/target/release/bundle/rpm/*.rpm
           if-no-files-found: error
           retention-days: 30
+      - name: Test that an older AppImage updates itself
+        if: matrix.arch == 'x86_64'
+        timeout-minutes: 15
+        env:
+          SCREENSHOT: ${{ runner.temp }}/update-test.png
+        run: ./scripts/test-linux-update.sh src-tauri/target/release/bundle/appimage/*.AppImage
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: failure()
+        with:
+          name: Update-test-${{ matrix.arch }}
+          path: ${{ runner.temp }}/update-test.png
+          if-no-files-found: ignore

@@ -41,7 +41,7 @@ export XDG_CACHE_HOME="$work/cache" WEBKIT_DISABLE_COMPOSITING_MODE=1
 cat > "$work/test.sh" <<'TEST'
 set -uo pipefail
 stop() { pkill -f 'usr/bin/Subaroll' 2>/dev/null; }
-fail() { echo "$1"; import -window root "$work/screen.png" 2>/dev/null; cat "$work/app.log" "$work/server.log"; stop; exit 1; }
+fail() { echo "$1"; import -window root "${SCREENSHOT:-$work/screen.png}" 2>/dev/null; cat "$work/app.log" "$work/server.log"; stop; exit 1; }
 "$app" > "$work/app.log" 2>&1 &
 first=$!
 window=
@@ -53,12 +53,12 @@ done
 [ -n "$window" ] || fail 'The old version did not open.'
 for _ in $(seq 40); do grep -q 'latest.json' "$work/server.log" && break; sleep .5; done
 grep -q 'latest.json' "$work/server.log" || fail 'The app did not look for an update.'
-eval "$(xdotool getwindowgeometry --shell "$window")"
-# The update button is at the top right. Its height differs between window styles.
-for try in $(seq 30); do
+# The update button is at the top right. It ignores clicks while the app is still checking.
+for _ in $(seq 60); do
   cmp -s "$app" "$new" && break
+  eval "$(xdotool getwindowgeometry --shell "$window")"   # the app centres itself after opening
   if ! grep -q 'new.AppImage' "$work/server.log"; then
-    xdotool mousemove $((X + WIDTH - 70)) $((Y + 18 + (try % 4) * 11)) click 1
+    xdotool mousemove $((X + WIDTH - 70)) $((Y + 27)) click 1
   fi
   sleep 1
 done
@@ -70,8 +70,7 @@ sleep 8
 next=$(pgrep -f 'usr/bin/Subaroll' | head -1)
 [ -n "$next" ] || fail 'The new version did not start.'
 tr '\0' '\n' < "/proc/$next/environ" | grep -qx "APPIMAGE=$app" || fail 'The new version did not start from the updated file.'
-import -window root "$work/screen.png" 2>/dev/null
 stop
 echo 'The AppImage updated itself and restarted.'
 TEST
-xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- bash "$work/test.sh"
+xvfb-run -a -s '-screen 0 1920x1440x24' dbus-run-session -- bash "$work/test.sh"
