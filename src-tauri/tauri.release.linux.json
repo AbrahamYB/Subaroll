@@ -1,6 +1,5 @@
 {
   "bundle": {
-    "createUpdaterArtifacts": false,
     "externalBin": [
       "binaries/ffmpeg",
       "binaries/ffprobe",

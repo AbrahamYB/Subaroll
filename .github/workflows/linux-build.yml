@@ -26,7 +26,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 rpm xvfb espeak-ng gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa gstreamer1.0-libav
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 rpm xvfb espeak-ng gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa gstreamer1.0-libav xdotool imagemagick
       - run: npm ci
       - name: Prepare video and subtitle engines
         run: |
@@ -50,17 +50,10 @@ jobs:
           python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert isinstance(p.get("words"),list) and p["words"], "No transcribed words"' "$RUNNER_TEMP/transcript.json"
       - name: Stage the GStreamer plugins bundled for Compress preview
         run: |
-          set -euo pipefail
-          plugin_dir="/usr/lib/$(uname -m)-linux-gnu/gstreamer-1.0"
-          staged="$RUNNER_TEMP/gst-plugins"
-          mkdir -p "$staged"
-          for name in alsa app audioconvert audioparsers audioresample autodetect coreelements deinterlace isomp4 jpeg libav matroska playback pulseaudio typefindfunctions videoconvert videoscale volume; do
-            test -f "$plugin_dir/libgst$name.so" || { echo "Missing GStreamer plugin: $name"; exit 1; }
-            cp "$plugin_dir/libgst$name.so" "$staged/"
-          done
-          echo "GSTREAMER_PLUGINS_DIR=$staged" >> "$GITHUB_ENV"
+          ./scripts/stage-linux-gstreamer.sh "$RUNNER_TEMP/gst-plugins"
+          echo "GSTREAMER_PLUGINS_DIR=$RUNNER_TEMP/gst-plugins" >> "$GITHUB_ENV"
       - name: Build AppImage, Debian and RPM packages
-        run: node scripts/run-tauri.js build --bundles appimage,deb,rpm --config src-tauri/tauri.release.linux.json
+        run: node scripts/run-tauri.js build --bundles appimage,deb,rpm --config src-tauri/tauri.release.linux.json --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - name: Verify AppImage payload and launch
         shell: bash
         run: |
@@ -94,6 +87,10 @@ jobs:
           status=$?
           cat "$RUNNER_TEMP/app.log"
           if [ "$status" -ne 124 ]; then echo "App exited unexpectedly: $status"; exit 1; fi
+      - name: Test that an older AppImage updates itself
+        if: matrix.arch == 'x86_64'
+        timeout-minutes: 15
+        run: ./scripts/test-linux-update.sh src-tauri/target/release/bundle/appimage/*.AppImage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Subaroll-Linux-${{ matrix.arch }}

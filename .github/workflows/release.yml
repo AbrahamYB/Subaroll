@@ -50,6 +50,14 @@ jobs:
             os: windows-2022
             rust_target: x86_64-pc-windows-msvc
             args: --target x86_64-pc-windows-msvc --bundles nsis,msi --config src-tauri/tauri.release.windows.json
+          - name: Linux x64
+            os: ubuntu-22.04
+            rust_target: x86_64-unknown-linux-gnu
+            args: --bundles appimage,deb,rpm --config src-tauri/tauri.release.linux.json
+          - name: Linux ARM64
+            os: ubuntu-22.04-arm
+            rust_target: aarch64-unknown-linux-gnu
+            args: --bundles appimage,deb,rpm --config src-tauri/tauri.release.linux.json
 
     runs-on: ${{ matrix.os }}
     permissions:
@@ -68,6 +76,12 @@ jobs:
         with:
           targets: ${{ matrix.rust_target }}
 
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 rpm xvfb gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa gstreamer1.0-libav
+
       - name: Install JavaScript dependencies
         run: npm ci
 
@@ -81,6 +95,14 @@ jobs:
         shell: bash
         run: |
           python3 scripts/prepare-macos-ffmpeg.py
+
+      - name: Prepare video and subtitle engines for Linux
+        if: runner.os == 'Linux'
+        run: |
+          python3 scripts/prepare-linux-ffmpeg.py
+          python3 scripts/prepare-subtitle-engine.py
+          ./scripts/stage-linux-gstreamer.sh "$RUNNER_TEMP/gst-plugins"
+          echo "GSTREAMER_PLUGINS_DIR=$RUNNER_TEMP/gst-plugins" >> "$GITHUB_ENV"
 
       - name: Prepare subtitle engine on macOS
         if: runner.os == 'macOS'
@@ -116,6 +138,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/subaroll-tools"
           cp src-tauri/binaries/ffmpeg-aarch64-apple-darwin "$RUNNER_TEMP/subaroll-tools/ffmpeg"
           cp src-tauri/binaries/ffprobe-aarch64-apple-darwin "$RUNNER_TEMP/subaroll-tools/ffprobe"
+          export SUBAROLL_FFMPEG="$RUNNER_TEMP/subaroll-tools/ffmpeg"
+          node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_subtitle_tracks_discover_and_extract -- --ignored
+          node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_export_names_keep_source_and_existing_files -- --ignored
+
+      - name: Test real subtitle track detection on Linux
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/subaroll-tools"
+          cp "src-tauri/binaries/ffmpeg-${{ matrix.rust_target }}" "$RUNNER_TEMP/subaroll-tools/ffmpeg"
+          cp "src-tauri/binaries/ffprobe-${{ matrix.rust_target }}" "$RUNNER_TEMP/subaroll-tools/ffprobe"
           export SUBAROLL_FFMPEG="$RUNNER_TEMP/subaroll-tools/ffmpeg"
           node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_subtitle_tracks_discover_and_extract -- --ignored
           node scripts/run-cargo.js test --manifest-path src-tauri/Cargo.toml real_export_names_keep_source_and_existing_files -- --ignored
@@ -199,3 +231,31 @@ jobs:
           test -x "$app/MacOS/ffprobe"
           test -x "$app/MacOS/subaroll-asr"
           test -s "$app/Resources/models/parakeet-redux.gguf"
+
+      - name: Verify Linux AppImage payload
+        if: runner.os == 'Linux'
+        run: |
+          appimage=$(realpath src-tauri/target/release/bundle/appimage/*.AppImage)
+          test -s "$appimage.sig"
+          cd "$RUNNER_TEMP"
+          "$appimage" --appimage-extract > /dev/null
+          for tool in ffmpeg ffprobe subaroll-asr; do test -x "squashfs-root/usr/bin/$tool"; done
+          test -n "$(find squashfs-root -type f -name parakeet-redux.gguf -size +200M -print -quit)"
+          test -f squashfs-root/usr/lib/gstreamer-1.0/libgsttauriasset.so
+
+  check-updates:
+    name: Check that every platform can update
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$RUNNER_TEMP" --clobber
+          node scripts/check-update-platforms.js "$RUNNER_TEMP/latest.json"
