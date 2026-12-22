@@ -457,7 +457,7 @@ fn find_tools(custom: Option<String>) -> Option<Tools> {
     {
         candidates.push(value);
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if let Ok(executable) = std::env::current_exe() {
         if let Some(directory) = executable.parent() {
             candidates.push(directory.join("ffmpeg").to_string_lossy().into_owned());
@@ -504,7 +504,7 @@ fn find_tools(custom: Option<String>) -> Option<Tools> {
         let video_encoder =
             if cfg!(target_os = "macos") && supports_encoder(&ffmpeg, "hevc_videotoolbox") {
                 "hevc_videotoolbox"
-            } else if cfg!(target_os = "windows") {
+            } else if cfg!(any(target_os = "windows", target_os = "linux")) {
                 windows_burn_encoder(&ffmpeg, false, "auto")
             } else {
                 "libx264"
@@ -537,7 +537,7 @@ fn tools_for(state: &AppState) -> Result<Tools, String> {
 pub fn tool_status(state: State<AppState>) -> ToolStatus {
     match tools_for(&state) {
         Ok(t) => {
-            let available_video_encoders = if cfg!(target_os = "windows") {
+            let available_video_encoders = if cfg!(any(target_os = "windows", target_os = "linux")) {
                 available_windows_encoders(&t.ffmpeg)
             } else if cfg!(target_os = "macos") {
                 if encoder_usable(&t.ffmpeg, "h264_videotoolbox", false) {
@@ -548,7 +548,7 @@ pub fn tool_status(state: State<AppState>) -> ToolStatus {
             } else {
                 vec![t.video_encoder.clone()]
             };
-            let available_av1_encoders = if cfg!(target_os = "windows") {
+            let available_av1_encoders = if cfg!(any(target_os = "windows", target_os = "linux")) {
                 available_windows_av1_encoders(&t.ffmpeg)
             } else {
                 Vec::new()
@@ -557,7 +557,7 @@ pub fn tool_status(state: State<AppState>) -> ToolStatus {
                 ok: true,
                 apple_burn_available: cfg!(target_os = "macos")
                     && encoder_usable(&t.ffmpeg, "hevc_videotoolbox", false),
-                auto_video_encoder_10bit: cfg!(windows)
+                auto_video_encoder_10bit: cfg!(any(target_os = "windows", target_os = "linux"))
                     .then(|| windows_burn_encoder(&t.ffmpeg, true, "auto").to_owned()),
                 ffmpeg: Some(t.ffmpeg),
                 video_encoder: Some(t.video_encoder),
@@ -1672,7 +1672,7 @@ fn encoder_args(
     let quality = q.round().clamp(60.0, 100.0) as i64;
     let ten = m.is_hdr || m.bit_depth > 8;
     let mut a: Vec<String>;
-    let windows_encoder = cfg!(target_os = "windows")
+    let windows_encoder = cfg!(any(target_os = "windows", target_os = "linux"))
         .then(|| windows_burn_encoder(ffmpeg, ten, &settings.windows_encoder));
     if let Some(encoder) = windows_encoder.filter(|encoder| !encoder.starts_with("libx")) {
         a = windows_encoder_args(encoder, ten, quality, &settings.windows_preset, m);
@@ -2578,7 +2578,7 @@ fn automatic_compression_encoder(
         "videotoolbox" => encoder.ends_with("_videotoolbox"),
         _ => true,
     };
-    if cfg!(target_os = "windows") {
+    if cfg!(any(target_os = "windows", target_os = "linux")) {
         if codec_preference != "h264" {
             for encoder in ["av1_nvenc", "av1_qsv", "av1_amf"] {
                 if allowed(encoder) && supports_encoder(ffmpeg, encoder) {

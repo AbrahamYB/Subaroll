@@ -35,6 +35,10 @@ The images and video in [assets/readme](assets/readme) contain footage from *Sin
 licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The footage
 was cropped to 16:9 and subtitled. It is not part of the application.
 
+## GStreamer media framework (Linux AppImage)
+
+The Linux AppImage bundles GStreamer 1.20 core libraries and plugins for Compress preview, licensed under LGPL-2.1-or-later. This includes gst-libav for H.264/AAC decoding, which links FFmpeg libavcodec (LGPL with GPL components in distribution builds), and Tauri's MIT-licensed [asset protocol plugin](https://github.com/tauri-apps/tauri-gstreamer-plugin). Source is available from [GStreamer](https://gstreamer.freedesktop.org/) and the distribution's source packages.
+
 ## Interface fonts
 
 IBM Plex Sans and IBM Plex Mono are distributed under the SIL Open
@@ -49,3 +53,7 @@ derived by Moondream from NVIDIA Parakeet TDT v3. The model is distributed under
 [parakeet.cpp](https://github.com/mudler/parakeet.cpp) runtime is MIT licensed;
 its license accompanies the application. The GGUF model is a converted copy of
 the original model, not a new training run.
+
+## Linux FFmpeg builds
+
+Linux builds bundle FFmpeg and FFprobe from [BtbN FFmpeg Builds](https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-12-06-12-40), GPL builds `ffmpeg-N-129609-g8538c65284-linux64-gpl.tar.xz` (SHA-256 `df9611503f16025cde5faca5dd262fa7e89757756925d50ba2a5980efe5ce639`) and `ffmpeg-N-129609-g8538c65284-linuxarm64-gpl.tar.xz` (SHA-256 `826049961304beb5ab61ee51b362f8dcf72ea9e783b81efcc051fa8330a6ed70`). FFmpeg is distributed as an unmodified separate program under its applicable GPL license.
