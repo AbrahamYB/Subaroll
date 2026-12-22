@@ -3161,7 +3161,6 @@ pub async fn generate_subtitles(window: WebviewWindow, state: State<'_, AppState
         let metadata = probe_media(&tools.ffprobe, &video_path)?;
         if audio_index >= metadata.audio_streams.len() { return Err("The selected audio track is unavailable.".into()); }
         if !metadata.duration.is_finite() || metadata.duration <= 0.0 { return Err("Could not determine the video duration.".into()); }
-        let _ = window.emit("generation-phase", "Checking subtitle model…");
         if !verify_redux(&model, &active)? { return Err("The bundled subtitle model is missing or damaged. Reinstall Subaroll.".into()); }
         let staging = StagedOutput::new(&output_path, &video_path)?;
         let scratch = tempfile::Builder::new().prefix("subaroll-asr-").tempdir().map_err(|e| e.to_string())?;
@@ -3174,10 +3173,8 @@ pub async fn generate_subtitles(window: WebviewWindow, state: State<'_, AppState
             let start = (offset - 3.0).max(0.0);
             let stop = (offset + length + 3.0).min(metadata.duration);
             let audio = scratch.path().join("audio.wav");
-            let _ = window.emit("generation-phase", "Preparing audio…");
             let args = vec!["-v".into(), "error".into(), "-y".into(), "-ss".into(), format!("{start:.3}"), "-i".into(), video_path.clone(), "-t".into(), format!("{:.3}", stop - start), "-map".into(), format!("0:a:{audio_index}"), "-vn".into(), "-ac".into(), "1".into(), "-ar".into(), "16000".into(), "-c:a".into(), "pcm_s16le".into(), audio.to_string_lossy().into_owned()];
             generation_command(&tools.ffmpeg, &args, &active, 1024)?;
-            let _ = window.emit("generation-phase", "Generating subtitles…");
             let threads = std::thread::available_parallelism().map(|n| n.get().saturating_sub(1).clamp(1, 4)).unwrap_or(2);
             let args = vec!["transcribe".into(), "--model".into(), model.to_string_lossy().into_owned(), "--input".into(), audio.to_string_lossy().into_owned(), "--threads".into(), threads.to_string(), "--timestamps".into(), "--json".into(), "--vad".into()];
             let result = generation_command(&engine.to_string_lossy(), &args, &active, MAX_TOOL_OUTPUT_BYTES)?;

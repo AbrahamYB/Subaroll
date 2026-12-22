@@ -436,6 +436,8 @@ button:focus-visible, select:focus-visible, #seek:focus-visible, .val-edit input
 .dock-export .actions { grid-column: 1; }
 .dock-export .progress-wrap { grid-column: 1; }
 .dock-export .actions button { min-width: 0; }
+/* Centred and clipped, so a changing label stays inside while its button resizes. */
+.dock-export .actions :is(.primary, .test-button) { display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
 @media (max-width: 440px) {
   .dock-export .actions { justify-content: end; }
 }

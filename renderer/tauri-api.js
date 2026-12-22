@@ -9,7 +9,6 @@ window.subaroll = {
   chooseSubtitle: () => invoke('choose_subtitle'),
   chooseGeneratedSubtitle: videoPath => invoke('choose_generated_subtitle', { videoPath }),
   generateSubtitles: (videoPath, outputPath, audioIndex) => invoke('generate_subtitles', { videoPath, outputPath, audioIndex }),
-  onGenerationPhase: callback => { listen('generation-phase', event => callback(event.payload)); },
   findSubtitle: videoPath => invoke('find_subtitle', { videoPath }),
   discoverSubtitles: videoPath => invoke('discover_subtitles', { videoPath }),
   extractSubtitle: (videoPath, streamIndex) => invoke('extract_subtitle', { videoPath, streamIndex }),

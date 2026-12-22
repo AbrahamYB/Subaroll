@@ -388,27 +388,32 @@ function suggestOutput() {
 function updateAutomaticOutput() { state.outputPath = suggestOutput(); }
 
 
-function animateCompletion(button) {
-  if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+// Swaps a button's label with a short squeeze and eases to the new label's width.
+function changeButtonLabel(button, label, animate = true) {
+  const from = button.offsetWidth;
   button.getAnimations().forEach(animation => animation.cancel());
-  button.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(.87)', offset: .42 }, { transform: 'scaleX(1)' }],
-    { duration: 360, easing: 'ease-in-out' });
+  button.textContent = label;
+  if (!animate || !matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+  const to = button.offsetWidth;
+  const options = { duration: 360, easing: 'ease-in-out' };
+  button.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(.87)', offset: .42 }, { transform: 'scaleX(1)' }], options);
+  // The width settles first, so a longer label is not cut off.
+  if (from !== to) button.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 180, easing: 'cubic-bezier(.16, 1, .3, 1)' });
 }
+const exportLabel = () => state.mode === 'compress' ? 'Compress video' : 'Burn subtitles';
 function clearCompletion(animate = true) {
   const button = state.completedButton;
   if (!button) return;
   state.completedButton = null;
   button.classList.remove('is-complete');
-  button.textContent = button === elements.testButton ? '30s test' : state.mode === 'compress' ? 'Compress video' : 'Burn subtitles';
-  if (animate) animateCompletion(button);
+  changeButtonLabel(button, button === elements.testButton ? '30s test' : exportLabel(), animate);
 }
 function showCompletion(isTest) {
   clearCompletion(false);
   const button = isTest ? elements.testButton : elements.exportButton;
   state.completedButton = button;
-  button.textContent = 'Completed';
   button.classList.add('is-complete');
-  animateCompletion(button);
+  changeButtonLabel(button, 'Completed');
 }
 function stopPlayback() {
   elements.previewVideo.pause();
@@ -434,7 +439,7 @@ function setMode(mode) {
   elements.compressMode.setAttribute('aria-pressed', String(compressing));
   document.querySelectorAll('.compress-only').forEach(element => { element.hidden = !compressing; });
   elements.subtitleOnly.forEach(element => { element.hidden = compressing; });
-  elements.exportButton.textContent = compressing ? 'Compress video' : 'Burn subtitles';
+  elements.exportButton.textContent = exportLabel();
   updateAutomaticOutput();
   refreshEncoderAvailability();
   if (!compressing) scheduleQualityProfile();
@@ -1032,7 +1037,7 @@ $('generateDialog').addEventListener('close', async () => {
   if (!output || video !== state.videoPath) return;
   state.generating = true;
   beginExport();
-  setStatus('Checking subtitle model…');
+  changeButtonLabel(elements.exportButton, 'Generating subtitles');
   try {
     const path = await api.generateSubtitles(video, output, index);
     await setSubtitle(path, true);
@@ -1043,9 +1048,9 @@ $('generateDialog').addEventListener('close', async () => {
   } finally {
     state.generating = false;
     finishExport();
+    changeButtonLabel(elements.exportButton, exportLabel());
   }
 });
-api.onGenerationPhase(message => { if (state.generating) setStatus(message); });
 elements.testButton.addEventListener('click', () => state.mode === 'compress' ? startCompression(true) : startBurn(true));
 elements.exportButton.addEventListener('click', () => state.mode === 'compress' ? startCompression() : startBurn(false));
 elements.cancelButton.addEventListener('click', () => api.cancelExport());
