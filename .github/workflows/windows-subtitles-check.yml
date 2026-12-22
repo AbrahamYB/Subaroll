@@ -25,6 +25,7 @@ jobs:
           targets: x86_64-pc-windows-msvc
       - run: npm ci
       - run: npm run prepare:ffmpeg:win
+        shell: powershell
       - run: python scripts/prepare-subtitle-engine.py
       - run: npm test
       - name: Transcribe real speech with the Windows engine
