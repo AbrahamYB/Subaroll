@@ -40,7 +40,15 @@ export app new work
 export XDG_CACHE_HOME="$work/cache" WEBKIT_DISABLE_COMPOSITING_MODE=1
 cat > "$work/test.sh" <<'TEST'
 set -uo pipefail
-stop() { pkill -f 'usr/bin/Subaroll' 2>/dev/null; }
+# Prints the process running the given AppImage, wherever it is mounted.
+running() {
+  local entry
+  for entry in /proc/[0-9]*; do
+    [[ $(readlink "$entry/exe" 2>/dev/null) == */usr/bin/Subaroll ]] || continue
+    tr '\0' '\n' < "$entry/environ" 2>/dev/null | grep -qx "APPIMAGE=$app" && echo "${entry#/proc/}"
+  done
+}
+stop() { kill $(running) 2>/dev/null; }
 fail() { echo "$1"; import -window root "${SCREENSHOT:-$work/screen.png}" 2>/dev/null; cat "$work/app.log" "$work/server.log"; stop; exit 1; }
 "$app" > "$work/app.log" 2>&1 &
 first=$!
@@ -67,9 +75,7 @@ cmp -s "$app" "$new" || fail 'The AppImage was not replaced.'
 for _ in $(seq 40); do kill -0 "$first" 2>/dev/null || break; sleep .5; done
 kill -0 "$first" 2>/dev/null && fail 'The old version is still running.'
 sleep 8
-next=$(pgrep -f 'usr/bin/Subaroll' | head -1)
-[ -n "$next" ] || fail 'The new version did not start.'
-tr '\0' '\n' < "/proc/$next/environ" | grep -qx "APPIMAGE=$app" || fail 'The new version did not start from the updated file.'
+[ -n "$(running)" ] || fail 'The new version did not start from the updated file.'
 stop
 echo 'The AppImage updated itself and restarted.'
 TEST
